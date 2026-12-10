@@ -4,6 +4,7 @@ import {
   Check,
   CheckCircle2,
   Copy,
+  Mail,
   MapPin,
   MessageCircle,
   Send,
@@ -201,7 +202,7 @@ export function Contact({ preselectedService, preselectedNote }: ContactProps) {
                 </a>
 
                 {/* WhatsApp CTA (driven by central config) */}
-                {whatsappUrl ? (
+                {whatsappUrl && (
                   <a
                     href={whatsappUrl}
                     target="_blank"
@@ -214,35 +215,37 @@ export function Contact({ preselectedService, preselectedNote }: ContactProps) {
                       </div>
                       <div>
                         <p className="font-display text-sm font-bold text-white">WhatsApp</p>
-                        <p className="text-xs text-emerald-200/80">Chat with our team</p>
+                        <p className="text-xs text-emerald-200/80">
+                          {siteConfig.whatsapp.displayNumber}
+                        </p>
                       </div>
                     </div>
-                    <span className="rounded-full border border-emerald-400/30 px-3 py-1 text-xs font-medium text-emerald-200">
-                      Message
+                    <span className="rounded-full border border-emerald-400/30 px-3 py-1 text-xs font-medium text-emerald-200 transition-colors group-hover:bg-emerald-500/20">
+                      Chat Now
                     </span>
                   </a>
-                ) : (
-                  <div className="rounded-2xl border border-white/10 bg-white/[0.02] p-4">
-                    <div className="flex items-start gap-3.5">
-                      <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl border border-white/10 bg-white/5 text-[#A1A1AA]">
-                        <MessageCircle className="h-5 w-5" />
-                      </div>
-                      <div>
-                        <p className="font-display text-sm font-bold text-white">
-                          WhatsApp Direct
-                        </p>
-                        <p className="mt-1 text-xs leading-relaxed text-[#A1A1AA]">
-                          WhatsApp number is configurable in{' '}
-                          <code className="rounded bg-white/10 px-1.5 py-0.5 font-mono text-[11px] text-[#E9D5FF]">
-                            src/config/site.ts
-                          </code>
-                          . Until configured, please connect via Instagram DM or the brief
-                          form.
-                        </p>
-                      </div>
+                )}
+
+                {/* Direct Email CTA */}
+                <a
+                  href={`mailto:${siteConfig.contact.email}`}
+                  className="group flex items-center justify-between rounded-2xl border border-white/10 bg-white/[0.03] p-4 transition-all hover:border-[#A020F0]/60 hover:bg-[#A020F0]/10"
+                >
+                  <div className="flex items-center gap-3.5">
+                    <div className="flex h-11 w-11 items-center justify-center rounded-xl bg-white/10 text-[#E9D5FF]">
+                      <Mail className="h-5 w-5" />
+                    </div>
+                    <div className="min-w-0">
+                      <p className="font-display text-sm font-bold text-white">Email</p>
+                      <p className="truncate text-xs text-[#A1A1AA]">
+                        {siteConfig.contact.email}
+                      </p>
                     </div>
                   </div>
-                )}
+                  <span className="shrink-0 rounded-full border border-white/15 px-3 py-1 text-xs font-medium text-white transition-colors group-hover:bg-[#A020F0]">
+                    Send Mail
+                  </span>
+                </a>
               </div>
 
               <div className="mt-6 flex items-center gap-2.5 border-t border-white/10 pt-5 text-xs text-[#A1A1AA]">
@@ -347,7 +350,7 @@ export function Contact({ preselectedService, preselectedNote }: ContactProps) {
                   rows={4}
                   value={values.description}
                   onChange={(e) => setValues({ ...values, description: e.target.value })}
-                  placeholder="Share your goals, preferred style, timeline, or package..."
+                  placeholder="Share your goals, preferred style, or timeline..."
                   aria-invalid={Boolean(errors.description)}
                   className="mt-2 w-full rounded-xl border border-white/10 bg-[#050508] px-4 py-3 text-sm text-white placeholder-[#A1A1AA]/50 transition-colors focus:border-[#A020F0] focus:outline-none"
                 />
@@ -404,6 +407,15 @@ export function Contact({ preselectedService, preselectedNote }: ContactProps) {
                         </>
                       )}
                     </button>
+                    <a
+                      href={`mailto:${siteConfig.contact.email}?subject=${encodeURIComponent(
+                        `Project Inquiry: ${values.service} — ${values.businessName}`,
+                      )}&body=${encodeURIComponent(submitState.formattedBrief)}`}
+                      className="inline-flex items-center gap-1.5 rounded-full border border-white/20 bg-white/10 px-4 py-1.5 text-xs font-semibold text-white hover:bg-white/20"
+                    >
+                      <Mail className="h-3.5 w-3.5" />
+                      <span>Send via Email</span>
+                    </a>
                     <a
                       href={siteConfig.social.instagramUrl}
                       target="_blank"

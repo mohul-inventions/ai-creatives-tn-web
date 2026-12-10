@@ -20,7 +20,8 @@ export const siteConfig = {
    * (e.g. '919876543210'). Leave empty until a live business number is set.
    */
   whatsapp: {
-    phoneNumber: '',
+    phoneNumber: '916381761164',
+    displayNumber: '+91 6381761164',
     defaultMessage:
       'Hello AI CREATIVES TN! I would like to discuss a creative project for my brand.',
   },
@@ -31,6 +32,7 @@ export const siteConfig = {
    * instead of falsely claiming the inquiry was saved to a server.
    */
   contact: {
+    email: 'mohulram07@gmail.com',
     formEndpoint: '',
   },
 } as const;
