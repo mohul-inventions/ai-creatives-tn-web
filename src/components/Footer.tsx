@@ -1,5 +1,5 @@
 import { MapPin } from 'lucide-react';
-import { InstagramIcon } from './BrandIcons';
+import { InstagramIcon, TelegramIcon } from './BrandIcons';
 import { siteConfig } from '../config/site';
 
 const footerLinks = [
@@ -50,15 +50,27 @@ export function Footer() {
             ))}
           </nav>
 
-          <a
-            href={siteConfig.social.instagramUrl}
-            target="_blank"
-            rel="noopener noreferrer"
-            className="inline-flex w-fit items-center gap-2 rounded-full border border-[#A020F0]/40 bg-[#A020F0]/10 px-4 py-2 text-xs font-semibold text-[#E9D5FF] transition-colors hover:border-[#A020F0] hover:bg-[#A020F0]/20"
-          >
-            <InstagramIcon className="h-4 w-4" />
-            <span>{siteConfig.social.instagramHandle}</span>
-          </a>
+          <div className="flex flex-wrap items-center gap-3">
+            <a
+              href={siteConfig.social.instagramUrl}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="inline-flex w-fit items-center gap-2 rounded-full border border-[#A020F0]/40 bg-[#A020F0]/10 px-4 py-2 text-xs font-semibold text-[#E9D5FF] transition-colors hover:border-[#A020F0] hover:bg-[#A020F0]/20"
+            >
+              <InstagramIcon className="h-4 w-4" />
+              <span>{siteConfig.social.instagramHandle}</span>
+            </a>
+
+            <a
+              href={siteConfig.social.telegramUrl}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="inline-flex w-fit items-center gap-2 rounded-full border border-sky-500/35 bg-sky-500/10 px-4 py-2 text-xs font-semibold text-sky-200 transition-colors hover:border-sky-400 hover:bg-sky-500/20"
+            >
+              <TelegramIcon className="h-4 w-4" />
+              <span>Telegram</span>
+            </a>
+          </div>
         </div>
 
         <div className="mt-10 flex flex-col items-center justify-between gap-3 border-t border-white/10 pt-6 text-xs text-[#A1A1AA] sm:flex-row">

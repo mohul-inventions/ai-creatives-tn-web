@@ -9,7 +9,7 @@ import {
   MessageCircle,
   Send,
 } from 'lucide-react';
-import { InstagramIcon } from './BrandIcons';
+import { InstagramIcon, TelegramIcon } from './BrandIcons';
 import { getWhatsAppUrl, siteConfig } from '../config/site';
 import { servicesData } from '../data/services';
 import { Reveal, SectionHeading } from './MotionPrimitives';
@@ -244,6 +244,29 @@ export function Contact({ preselectedService, preselectedNote }: ContactProps) {
                   </div>
                   <span className="shrink-0 rounded-full border border-white/15 px-3 py-1 text-xs font-medium text-white transition-colors group-hover:bg-[#A020F0]">
                     Send Mail
+                  </span>
+                </a>
+
+                {/* Telegram Channel CTA */}
+                <a
+                  href={siteConfig.social.telegramUrl}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="group flex items-center justify-between rounded-2xl border border-sky-500/35 bg-sky-500/10 p-4 transition-all hover:border-sky-400"
+                >
+                  <div className="flex items-center gap-3.5">
+                    <div className="flex h-11 w-11 items-center justify-center rounded-xl bg-sky-500/20 text-sky-300">
+                      <TelegramIcon className="h-5 w-5" />
+                    </div>
+                    <div>
+                      <p className="font-display text-sm font-bold text-white">Telegram Channel</p>
+                      <p className="text-xs text-sky-200/80">
+                        {siteConfig.social.telegramHandle}
+                      </p>
+                    </div>
+                  </div>
+                  <span className="rounded-full border border-sky-400/30 px-3 py-1 text-xs font-medium text-sky-200 transition-colors group-hover:bg-sky-500/20">
+                    Join
                   </span>
                 </a>
               </div>

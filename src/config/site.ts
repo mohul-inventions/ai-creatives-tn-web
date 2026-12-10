@@ -13,6 +13,8 @@ export const siteConfig = {
   social: {
     instagramUrl: 'https://www.instagram.com/aicr.eativestn/',
     instagramHandle: '@aicr.eativestn',
+    telegramUrl: 'https://t.me/aicreativestn',
+    telegramHandle: '@aicreativestn',
   },
 
   /**
