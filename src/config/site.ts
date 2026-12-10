@@ -36,7 +36,9 @@ export const siteConfig = {
   contact: {
     email: 'mohulram07@gmail.com',
     formEndpoint: 'https://api.web3forms.com/submit',
-    web3formsAccessKey: (import.meta.env.VITE_WEB3FORMS_ACCESS_KEY as string | undefined) ?? '',
+    web3formsAccessKey:
+      (import.meta.env.VITE_WEB3FORMS_ACCESS_KEY as string | undefined) ||
+      '0a17c3c3-4a94-4d53-a88d-5c20cbdf2850',
   },
 } as const;
 
