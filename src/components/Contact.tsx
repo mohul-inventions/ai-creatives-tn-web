@@ -104,11 +104,13 @@ export function Contact({ preselectedService, preselectedNote }: ContactProps) {
     }
 
     const endpoint = siteConfig.contact.formEndpoint.trim();
-    if (!endpoint) {
+    const accessKey = siteConfig.contact.web3formsAccessKey.trim();
+
+    if (!endpoint || (endpoint.includes('web3forms.com') && !accessKey)) {
       setSubmitState({
         status: 'unconfigured',
         message:
-          'Your inquiry is validated, but no form backend endpoint is configured in src/config/site.ts yet — so nothing was saved to a server. Copy your formatted brief below and send it directly via Instagram DM.',
+          'Web3Forms is wired up, but VITE_WEB3FORMS_ACCESS_KEY is not set yet — so nothing was sent to a server. Add your Web3Forms key in Vercel Environment Variables (or src/config/site.ts) to receive submissions directly in mohulram07@gmail.com.',
         formattedBrief: buildBrief(values),
       });
       return;
@@ -116,19 +118,38 @@ export function Contact({ preselectedService, preselectedNote }: ContactProps) {
 
     setSubmitState({ status: 'submitting' });
     try {
+      const payload = endpoint.includes('web3forms.com')
+        ? {
+            access_key: accessKey,
+            subject: `New Project Brief: ${values.service} — ${values.businessName.trim()}`,
+            from_name: `${siteConfig.brandName} Website`,
+            name: values.name.trim(),
+            business_name: values.businessName.trim(),
+            email: values.email.trim(),
+            service: values.service.trim(),
+            message: values.description.trim(),
+            botcheck: '',
+          }
+        : values;
+
       const response = await fetch(endpoint, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json', Accept: 'application/json' },
-        body: JSON.stringify(values),
+        body: JSON.stringify(payload),
       });
 
-      if (!response.ok) {
-        throw new Error(`Submission failed with status ${response.status}`);
+      const result = (await response.json().catch(() => null)) as
+        | { success?: boolean; message?: string }
+        | null;
+
+      if (!response.ok || (result && result.success === false)) {
+        throw new Error(result?.message || `Submission failed with status ${response.status}`);
       }
 
       setSubmitState({
         status: 'success',
-        message: 'Thank you! Your project inquiry has been sent successfully.',
+        message:
+          'Thank you! Your project brief has been sent directly to our inbox. We will get back to you soon.',
       });
       setValues({
         name: '',
@@ -137,11 +158,14 @@ export function Contact({ preselectedService, preselectedNote }: ContactProps) {
         service: servicesData[0].title,
         description: '',
       });
-    } catch {
+    } catch (err) {
+      const errorMessage =
+        err instanceof Error && err.message
+          ? err.message
+          : 'We could not send your inquiry right now. Please try again or reach out via WhatsApp / Email.';
       setSubmitState({
         status: 'error',
-        message:
-          'We could not reach the submission endpoint right now. Please try again or reach out via Instagram DM.',
+        message: errorMessage,
       });
     }
   };

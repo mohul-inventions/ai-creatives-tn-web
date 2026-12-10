@@ -29,13 +29,14 @@ export const siteConfig = {
   },
 
   /**
-   * Configure a live form submission endpoint (e.g., Formspree, Web3Forms, or custom API).
-   * When empty, the contact form validates input and provides a one-click project brief copy
-   * instead of falsely claiming the inquiry was saved to a server.
+   * Web3Forms backend integration.
+   * Set VITE_WEB3FORMS_ACCESS_KEY in your Vercel Environment Variables (recommended)
+   * or paste your Web3Forms access key directly below.
    */
   contact: {
     email: 'mohulram07@gmail.com',
-    formEndpoint: '',
+    formEndpoint: 'https://api.web3forms.com/submit',
+    web3formsAccessKey: (import.meta.env.VITE_WEB3FORMS_ACCESS_KEY as string | undefined) ?? '',
   },
 } as const;
 
