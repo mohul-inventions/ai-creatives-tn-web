@@ -1,7 +1,7 @@
 import { motion, useReducedMotion } from 'framer-motion';
-import { Compass, Layers, Sparkles, UserCheck } from 'lucide-react';
+import { ArrowUpRight, Compass, ExternalLink, Layers, Sparkles, UserCheck } from 'lucide-react';
 import { founderProfile } from '../data/agency';
-import { siteConfig } from '../config/site';
+import { InstagramIcon } from './BrandIcons';
 import { Reveal, SectionHeading } from './MotionPrimitives';
 
 const pillars = [
@@ -37,7 +37,7 @@ export function About() {
 
       <div className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8">
         <div className="grid items-start gap-12 lg:grid-cols-12 lg:gap-16">
-          {/* Left Narrative + Studio Leadership */}
+          {/* Left Narrative */}
           <div className="lg:col-span-6">
             <SectionHeading
               eyebrow="About The Agency"
@@ -60,48 +60,6 @@ export function About() {
                 delivering websites, brand identities, promotional posters, and social
                 media creatives built for today&apos;s digital audience.
               </p>
-            </Reveal>
-
-            {/* Founder / Studio Leadership Block (uses only verified project details) */}
-            <Reveal delay={0.2} className="mt-8">
-              <div className="rounded-3xl border border-[#A020F0]/30 bg-gradient-to-br from-white/[0.04] to-white/[0.01] p-6 backdrop-blur-md">
-                <div className="flex flex-wrap items-center gap-4">
-                  <img
-                    src={siteConfig.logoPath}
-                    alt="AI CREATIVES TN"
-                    loading="lazy"
-                    className="h-14 w-14 shrink-0 rounded-full border border-[#A020F0]/60 object-cover"
-                  />
-                  <div className="min-w-0 flex-1">
-                    <div className="flex flex-wrap items-center gap-2">
-                      <span className="inline-flex items-center gap-1.5 rounded-full border border-[#A020F0]/40 bg-[#A020F0]/15 px-2.5 py-0.5 text-[11px] font-semibold text-[#E9D5FF]">
-                        <UserCheck className="h-3 w-3" aria-hidden="true" />
-                        Studio Leadership
-                      </span>
-                      <span className="text-xs text-[#A1A1AA]">{founderProfile.location}</span>
-                    </div>
-                    <h3 className="mt-1.5 text-lg font-bold text-white">
-                      {founderProfile.founderName || founderProfile.studioName}
-                    </h3>
-                    <p className="text-xs font-medium text-[#D8B4FE]">{founderProfile.role}</p>
-                  </div>
-                </div>
-
-                <p className="mt-4 text-sm leading-relaxed text-[#A1A1AA]">
-                  {founderProfile.bio}
-                </p>
-
-                <div className="mt-4 flex flex-wrap gap-2 border-t border-white/10 pt-4">
-                  {founderProfile.focusAreas.map((area) => (
-                    <span
-                      key={area}
-                      className="rounded-lg border border-white/10 bg-white/[0.03] px-2.5 py-1 text-xs text-[#D4D4D8]"
-                    >
-                      {area}
-                    </span>
-                  ))}
-                </div>
-              </div>
             </Reveal>
           </div>
 
@@ -142,6 +100,95 @@ export function About() {
             })}
           </div>
         </div>
+
+        {/* Premium Founder Profile Card */}
+        <Reveal delay={0.15} className="mt-16">
+          <div className="relative overflow-hidden rounded-3xl border border-[#A020F0]/35 bg-gradient-to-br from-[#0e0b16] via-[#08080c] to-[#050505] p-6 shadow-[0_24px_80px_rgba(0,0,0,0.65)] sm:p-8 lg:p-10">
+            <div className="pointer-events-none absolute -top-20 -right-20 h-64 w-64 rounded-full bg-[#A020F0]/15 blur-[100px]" />
+
+            <div className="relative grid items-center gap-8 lg:grid-cols-12 lg:gap-10">
+              {/* Uploaded Founder Photograph with Subtle Reveal */}
+              <motion.div
+                initial={shouldReduceMotion ? false : { opacity: 0, scale: 0.96 }}
+                whileInView={{ opacity: 1, scale: 1 }}
+                viewport={{ once: true, amount: 'some' }}
+                transition={{ duration: 0.65, ease: [0.22, 1, 0.36, 1] }}
+                className="mx-auto w-full max-w-[280px] lg:col-span-4 lg:max-w-none"
+              >
+                <div className="relative overflow-hidden rounded-2xl border-2 border-[#A020F0]/50 bg-[#050508] shadow-[0_0_40px_rgba(160,32,240,0.28)]">
+                  <img
+                    src={founderProfile.photoPath}
+                    alt={`${founderProfile.founderName} — ${founderProfile.role}`}
+                    loading="lazy"
+                    className="aspect-[4/5] w-full object-cover object-top"
+                  />
+                  <div className="pointer-events-none absolute inset-x-0 bottom-0 h-20 bg-gradient-to-t from-[#050505]/85 to-transparent" />
+                  <div className="absolute right-3 bottom-3 left-3 flex items-center justify-between gap-2 rounded-xl border border-white/10 bg-[#050505]/80 px-3 py-2 backdrop-blur-md">
+                    <span className="truncate text-xs font-bold text-white">
+                      {founderProfile.founderName}
+                    </span>
+                    <span className="shrink-0 text-[10px] font-semibold tracking-wider text-[#D8B4FE] uppercase">
+                      {founderProfile.location}
+                    </span>
+                  </div>
+                </div>
+              </motion.div>
+
+              {/* Founder Introduction & CTAs */}
+              <div className="lg:col-span-8">
+                <div className="inline-flex items-center gap-2 rounded-full border border-[#A020F0]/40 bg-[#A020F0]/15 px-3.5 py-1 text-xs font-semibold tracking-wider text-[#E9D5FF] uppercase">
+                  <UserCheck className="h-3.5 w-3.5 text-[#A020F0]" aria-hidden="true" />
+                  <span>Meet The Founder</span>
+                </div>
+
+                <h3 className="mt-4 text-3xl font-bold tracking-tight text-white sm:text-4xl">
+                  {founderProfile.founderName}
+                </h3>
+                <p className="mt-1.5 text-base font-semibold text-[#D8B4FE] sm:text-lg">
+                  {founderProfile.role}
+                </p>
+
+                <p className="mt-4 max-w-2xl text-base leading-relaxed text-[#A1A1AA]">
+                  {founderProfile.bio}
+                </p>
+
+                <div className="mt-5 flex flex-wrap gap-2">
+                  {founderProfile.focusAreas.map((area) => (
+                    <span
+                      key={area}
+                      className="rounded-lg border border-white/10 bg-white/[0.03] px-3 py-1.5 text-xs text-[#D4D4D8]"
+                    >
+                      {area}
+                    </span>
+                  ))}
+                </div>
+
+                <div className="mt-7 flex flex-col gap-3 sm:flex-row sm:flex-wrap sm:items-center">
+                  <a
+                    href={founderProfile.portfolioUrl}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="inline-flex items-center justify-center gap-2 rounded-full bg-gradient-to-r from-[#A020F0] to-[#7200FF] px-6 py-3 text-sm font-semibold text-white shadow-[0_0_24px_rgba(160,32,240,0.45)] transition-all hover:scale-[1.02] hover:shadow-[0_0_34px_rgba(160,32,240,0.75)] focus:outline-none focus-visible:ring-2 focus-visible:ring-[#A020F0]"
+                  >
+                    <span>View My Portfolio</span>
+                    <ExternalLink className="h-4 w-4" aria-hidden="true" />
+                  </a>
+
+                  <a
+                    href={founderProfile.agencyInstagramUrl}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="inline-flex items-center justify-center gap-2 rounded-full border border-white/15 bg-white/[0.04] px-6 py-3 text-sm font-semibold text-white transition-all hover:border-[#A020F0]/60 hover:bg-[#A020F0]/15 focus:outline-none focus-visible:ring-2 focus-visible:ring-[#A020F0]"
+                  >
+                    <InstagramIcon className="h-4 w-4" />
+                    <span>Explore AI Creatives TN</span>
+                    <ArrowUpRight className="h-4 w-4" aria-hidden="true" />
+                  </a>
+                </div>
+              </div>
+            </div>
+          </div>
+        </Reveal>
       </div>
     </section>
   );

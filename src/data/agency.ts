@@ -108,16 +108,18 @@ export const processSteps: ProcessStep[] = [
 ];
 
 /**
- * Editable Founder / Studio Leadership profile.
- * Fill in founderName, role, bio, and optional verified links when ready.
- * Leave empty to avoid displaying unverified claims.
+ * Central editable Founder profile.
+ * Update name, role, bio, photoPath, and verified links here.
  */
 export const founderProfile = {
   studioName: 'AI CREATIVES TN',
   location: 'Tamil\u00A0Nadu, India',
-  founderName: '',
-  role: 'Founder & Creative Lead',
-  bio: 'Leading creative direction, brand identity, and frontend web experiences for businesses across Tamil\u00A0Nadu.',
+  founderName: 'C R Mohul Ram',
+  role: 'Founder of AI CREATIVES TN',
+  photoPath: '/founder.jpg',
+  portfolioUrl: 'https://portfolio-eumk.vercel.app/',
+  agencyInstagramUrl: 'https://www.instagram.com/aicr.eativestn/',
+  bio: 'Leading creative direction, brand identity, and modern frontend web experiences at AI CREATIVES TN — helping businesses build a distinct, credible digital presence.',
   focusAreas: [
     'Web Design & Frontend Engineering',
     'Brand Identity & Poster Creatives',
