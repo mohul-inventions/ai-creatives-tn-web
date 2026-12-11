@@ -46,7 +46,7 @@ export default async function handler(req: VercelReq, res: VercelRes) {
     `);
   }
 
-  const { name, businessName, email, service, description } = verified.payload;
+  const { name, businessName, email, phone, service, description } = verified.payload;
 
   const forwardRes = await fetch('https://api.resend.com/emails', {
     method: 'POST',
@@ -58,12 +58,13 @@ export default async function handler(req: VercelReq, res: VercelRes) {
       from: senderEmail,
       to: [agencyEmail],
       reply_to: email,
-      subject: `[Verified Email] ${service} — ${businessName}`,
+      subject: `[Email + OTP Verified] ${service} — ${businessName}`,
       text: [
         'Verified Project Inquiry — AI CREATIVES TN',
         `Name: ${name}`,
         `Business: ${businessName}`,
         `Verified Email: ${email}`,
+        `Verified Mobile: ${phone}`,
         `Service Required: ${service}`,
         '',
         'Project Description:',

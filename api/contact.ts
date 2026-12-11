@@ -1,3 +1,4 @@
+import { consumeVerificationProof, normalizePhoneNumber } from './_lib/otp.js';
 import {
   checkDuplicate,
   checkRateLimit,
@@ -54,7 +55,38 @@ export default async function handler(req: VercelReq, res: VercelRes) {
     });
   }
 
-  const validated = validateInquiry(body);
+  // Mandatory server-side Mobile OTP verification proof
+  const otpSecret = process.env.OTP_SECRET?.trim();
+  if (!otpSecret) {
+    return res.status(501).json({
+      status: 'sms_unconfigured',
+      error: 'Mobile OTP verification is not configured on the server yet (missing OTP_SECRET).',
+    });
+  }
+
+  const countryCode = typeof body.countryCode === 'string' ? body.countryCode : '+91';
+  const mobileNumber = typeof body.mobileNumber === 'string' ? body.mobileNumber : '';
+  const phoneCheck = normalizePhoneNumber(countryCode, mobileNumber);
+  if (!phoneCheck.ok || !phoneCheck.e164) {
+    return res.status(400).json({ error: phoneCheck.error || 'Invalid mobile number.' });
+  }
+
+  const verificationProof =
+    typeof body.verificationProof === 'string' ? body.verificationProof.trim() : '';
+  if (!verificationProof) {
+    return res.status(403).json({
+      error: 'Mobile OTP verification is required before submitting your enquiry.',
+    });
+  }
+
+  const proofCheck = consumeVerificationProof(verificationProof, phoneCheck.e164, otpSecret);
+  if (!proofCheck.ok) {
+    return res.status(403).json({
+      error: proofCheck.error || 'Invalid or expired mobile verification.',
+    });
+  }
+
+  const validated = validateInquiry(body, phoneCheck.e164);
   if (!validated.ok || !validated.data) {
     return res.status(400).json({ error: validated.error || 'Invalid form input.' });
   }
@@ -65,61 +97,96 @@ export default async function handler(req: VercelReq, res: VercelRes) {
     });
   }
 
+  // Optional: If Resend email-ownership verification is also configured, send confirmation link first
   const resendApiKey = process.env.RESEND_API_KEY?.trim();
   const verificationSecret = process.env.VERIFICATION_SECRET?.trim();
-  const senderEmail = process.env.VERIFICATION_FROM_EMAIL?.trim() || 'AI CREATIVES TN <onboarding@resend.dev>';
+  const senderEmail =
+    process.env.VERIFICATION_FROM_EMAIL?.trim() || 'AI CREATIVES TN <onboarding@resend.dev>';
 
-  if (!resendApiKey || !verificationSecret) {
-    return res.status(501).json({
-      status: 'verification_unavailable',
-      error:
-        'Server-side email ownership verification is not configured yet (missing RESEND_API_KEY and VERIFICATION_SECRET).',
+  if (resendApiKey && verificationSecret) {
+    const host =
+      (Array.isArray(req.headers['x-forwarded-host'])
+        ? req.headers['x-forwarded-host'][0]
+        : req.headers['x-forwarded-host']) ||
+      (Array.isArray(req.headers.host) ? req.headers.host[0] : req.headers.host) ||
+      '';
+    const proto =
+      (Array.isArray(req.headers['x-forwarded-proto'])
+        ? req.headers['x-forwarded-proto'][0]
+        : req.headers['x-forwarded-proto']) || 'https';
+
+    const token = createVerificationToken(validated.data, verificationSecret);
+    const verifyUrl = `${proto}://${host}/api/verify-inquiry?token=${encodeURIComponent(token)}`;
+
+    const emailRes = await fetch('https://api.resend.com/emails', {
+      method: 'POST',
+      headers: {
+        Authorization: `Bearer ${resendApiKey}`,
+        'Content-Type': 'application/json',
+      },
+      body: JSON.stringify({
+        from: senderEmail,
+        to: [validated.data.email],
+        subject: 'Verify your email to complete your inquiry — AI CREATIVES TN',
+        text: [
+          `Hi ${validated.data.name},`,
+          '',
+          `Your mobile number (${validated.data.phone}) is verified. Please click below to confirm your email address and deliver your inquiry:`,
+          verifyUrl,
+          '',
+          'This single-use link expires in 15 minutes.',
+        ].join('\n'),
+      }),
+    });
+
+    if (!emailRes.ok) {
+      return res.status(502).json({
+        error: 'Could not send the email verification link right now. Please try again shortly.',
+      });
+    }
+
+    return res.status(200).json({
+      status: 'verification_sent',
+      message: `Mobile verified! A single-use email confirmation link was sent to ${validated.data.email}. Click it within 15 minutes to deliver your inquiry.`,
     });
   }
 
-  const host =
-    (Array.isArray(req.headers['x-forwarded-host'])
-      ? req.headers['x-forwarded-host'][0]
-      : req.headers['x-forwarded-host']) ||
-    (Array.isArray(req.headers.host) ? req.headers.host[0] : req.headers.host) ||
-    '';
-  const proto =
-    (Array.isArray(req.headers['x-forwarded-proto'])
-      ? req.headers['x-forwarded-proto'][0]
-      : req.headers['x-forwarded-proto']) || 'https';
+  // Deliver OTP-verified inquiry through Web3Forms server-side
+  const web3formsKey =
+    process.env.WEB3FORMS_ACCESS_KEY?.trim() ||
+    process.env.VITE_WEB3FORMS_ACCESS_KEY?.trim() ||
+    'd3b27e47-66e0-4842-9ba0-ab53d6dad2ac';
 
-  const token = createVerificationToken(validated.data, verificationSecret);
-  const verifyUrl = `${proto}://${host}/api/verify-inquiry?token=${encodeURIComponent(token)}`;
-
-  const emailRes = await fetch('https://api.resend.com/emails', {
+  const w3Res = await fetch('https://api.web3forms.com/submit', {
     method: 'POST',
-    headers: {
-      Authorization: `Bearer ${resendApiKey}`,
-      'Content-Type': 'application/json',
-    },
+    headers: { 'Content-Type': 'application/json', Accept: 'application/json' },
     body: JSON.stringify({
-      from: senderEmail,
-      to: [validated.data.email],
-      subject: 'Verify your email to submit your inquiry — AI CREATIVES TN',
-      text: [
-        `Hi ${validated.data.name},`,
-        '',
-        'Please confirm your email address to deliver your project inquiry to AI CREATIVES TN:',
-        verifyUrl,
-        '',
-        'This single-use link expires in 15 minutes. If you did not submit this inquiry, you can ignore this email.',
-      ].join('\n'),
+      access_key: web3formsKey,
+      subject: `[OTP Verified] ${validated.data.service} — ${validated.data.businessName}`,
+      from_name: 'AI CREATIVES TN Website',
+      name: validated.data.name,
+      business_name: validated.data.businessName,
+      email: validated.data.email,
+      mobile_number: `${validated.data.phone} (OTP Verified)`,
+      service: validated.data.service,
+      message: validated.data.description,
+      botcheck: '',
     }),
   });
 
-  if (!emailRes.ok) {
+  const w3Data = (await w3Res.json().catch(() => null)) as
+    | { success?: boolean; message?: string }
+    | null;
+
+  if (!w3Res.ok || (w3Data && w3Data.success === false)) {
     return res.status(502).json({
-      error: 'Could not send the verification email right now. Please try again shortly.',
+      error: w3Data?.message || 'Failed to deliver verified inquiry via Web3Forms.',
     });
   }
 
   return res.status(200).json({
-    status: 'verification_sent',
-    message: `A single-use verification link has been sent to ${validated.data.email}. Click it within 15 minutes to deliver your inquiry to AI CREATIVES TN.`,
+    status: 'delivered',
+    message:
+      'Mobile verified and project brief delivered to AI CREATIVES TN! We will get back to you soon.',
   });
 }

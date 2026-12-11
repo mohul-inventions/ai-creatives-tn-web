@@ -4,6 +4,7 @@ export interface InquiryPayload {
   name: string;
   businessName: string;
   email: string;
+  phone: string;
   service: string;
   description: string;
 }
@@ -42,7 +43,10 @@ export function sanitizeText(value: unknown, maxLength: number): string {
     .slice(0, maxLength);
 }
 
-export function validateInquiry(raw: Record<string, unknown>): {
+export function validateInquiry(
+  raw: Record<string, unknown>,
+  verifiedPhone: string,
+): {
   ok: boolean;
   error?: string;
   data?: InquiryPayload;
@@ -82,7 +86,7 @@ export function validateInquiry(raw: Record<string, unknown>): {
 
   return {
     ok: true,
-    data: { name, businessName, email, service, description },
+    data: { name, businessName, email, phone: verifiedPhone, service, description },
   };
 }
 

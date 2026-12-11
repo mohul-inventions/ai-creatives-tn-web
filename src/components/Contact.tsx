@@ -1,12 +1,12 @@
 import { useEffect, useRef, useState, type FormEvent } from 'react';
 import {
   AlertCircle,
-  Check,
   CheckCircle2,
-  Copy,
+  KeyRound,
   Mail,
   MapPin,
   MessageCircle,
+  Phone,
   RefreshCw,
   Send,
   ShieldCheck,
@@ -25,20 +25,38 @@ interface FormValues {
   name: string;
   businessName: string;
   email: string;
+  countryCode: string;
+  mobileNumber: string;
   service: string;
   description: string;
-  humanAnswer: string;
 }
 
 type FormErrors = Partial<Record<keyof FormValues, string>>;
+
+type OtpState =
+  | { status: 'idle' }
+  | { status: 'sending' }
+  | { status: 'sent'; message: string }
+  | { status: 'verifying' }
+  | { status: 'verified'; verifiedPhone: string }
+  | { status: 'error'; message: string; expired?: boolean }
+  | { status: 'unconfigured'; message: string };
 
 type SubmitState =
   | { status: 'idle' }
   | { status: 'submitting' }
   | { status: 'verification_sent'; message: string }
   | { status: 'success'; message: string }
-  | { status: 'unconfigured'; message: string; formattedBrief: string }
   | { status: 'error'; message: string };
+
+const COUNTRY_CODES = [
+  { code: '+91', label: 'IN (+91)' },
+  { code: '+1', label: 'US/CA (+1)' },
+  { code: '+44', label: 'UK (+44)' },
+  { code: '+971', label: 'UAE (+971)' },
+  { code: '+65', label: 'SG (+65)' },
+  { code: '+61', label: 'AU (+61)' },
+];
 
 const BLOCKED_DOMAINS = new Set([
   'example.com',
@@ -62,27 +80,27 @@ function sanitizeInput(value: string, maxLength: number): string {
     .slice(0, maxLength);
 }
 
-function generateChallenge(): { a: number; b: number } {
-  return {
-    a: Math.floor(Math.random() * 7) + 2,
-    b: Math.floor(Math.random() * 7) + 2,
-  };
-}
-
 export function Contact({ preselectedService, preselectedNote }: ContactProps) {
   const [values, setValues] = useState<FormValues>({
     name: '',
     businessName: '',
     email: '',
+    countryCode: '+91',
+    mobileNumber: '',
     service: preselectedService || servicesData[0].title,
     description: preselectedNote || '',
-    humanAnswer: '',
   });
   const [botcheck, setBotcheck] = useState('');
-  const [challenge, setChallenge] = useState<{ a: number; b: number }>(() => generateChallenge());
   const [errors, setErrors] = useState<FormErrors>({});
+
+  // Mobile OTP state
+  const [otpInput, setOtpInput] = useState('');
+  const [challengeToken, setChallengeToken] = useState('');
+  const [verificationProof, setVerificationProof] = useState('');
+  const [resendCooldown, setResendCooldown] = useState(0);
+  const [otpState, setOtpState] = useState<OtpState>({ status: 'idle' });
+
   const [submitState, setSubmitState] = useState<SubmitState>({ status: 'idle' });
-  const [copied, setCopied] = useState(false);
 
   const formLoadedAtRef = useRef<number>(Date.now());
   const lastSubmitAtRef = useRef<number>(0);
@@ -94,7 +112,7 @@ export function Contact({ preselectedService, preselectedNote }: ContactProps) {
       setSubmitState({
         status: 'success',
         message:
-          'Email ownership verified! Your inquiry has been securely delivered to AI CREATIVES TN.',
+          'Email and mobile ownership verified! Your inquiry has been securely delivered to AI CREATIVES TN.',
       });
     }
   }, []);
@@ -109,7 +127,30 @@ export function Contact({ preselectedService, preselectedNote }: ContactProps) {
     }
   }, [preselectedService, preselectedNote]);
 
+  // 60-second resend countdown timer
+  useEffect(() => {
+    if (resendCooldown <= 0) return;
+    const timer = window.setInterval(() => {
+      setResendCooldown((prev) => (prev > 0 ? prev - 1 : 0));
+    }, 1000);
+    return () => window.clearInterval(timer);
+  }, [resendCooldown]);
+
   const whatsappUrl = getWhatsAppUrl();
+
+  const validatePhone = (countryCode: string, mobileNumber: string): string | undefined => {
+    const digits = mobileNumber.replace(/\D/g, '');
+    if (countryCode === '+91') {
+      if (!/^[6-9]\d{9}$/.test(digits)) {
+        return 'Enter a valid 10-digit Indian mobile number (starting with 6–9).';
+      }
+      return undefined;
+    }
+    if (digits.length < 7 || digits.length > 14) {
+      return 'Enter a valid mobile number (7–14 digits).';
+    }
+    return undefined;
+  };
 
   const validate = (data: FormValues): FormErrors => {
     const next: FormErrors = {};
@@ -132,32 +173,163 @@ export function Contact({ preselectedService, preselectedNote }: ContactProps) {
         next.email = 'Please use a real personal or business email address.';
       }
     }
+    const phoneErr = validatePhone(data.countryCode, data.mobileNumber);
+    if (phoneErr) {
+      next.mobileNumber = phoneErr;
+    }
     if (!data.service.trim()) {
       next.service = 'Please select a service.';
     }
     if (!cleanDesc || cleanDesc.length < 15) {
       next.description = 'Please describe your project (at least 15 characters).';
     }
-    if (Number(data.humanAnswer.trim()) !== challenge.a + challenge.b) {
-      next.humanAnswer = 'Please solve the quick human verification check correctly.';
-    }
     return next;
   };
 
-  const buildBrief = (data: FormValues) =>
-    [
-      `Project Inquiry — ${siteConfig.brandName}`,
-      `Name: ${sanitizeInput(data.name, 80)}`,
-      `Business: ${sanitizeInput(data.businessName, 100)}`,
-      `Email: ${sanitizeInput(data.email, 150)}`,
-      `Service Required: ${sanitizeInput(data.service, 100)}`,
-      `Description: ${sanitizeInput(data.description, 2000)}`,
-    ].join('\n');
+  const handlePhoneChange = (countryCode: string, mobileNumber: string) => {
+    setValues((prev) => ({ ...prev, countryCode, mobileNumber }));
+    // Reset verification if phone number changes
+    if (challengeToken || verificationProof || otpState.status !== 'idle') {
+      setChallengeToken('');
+      setVerificationProof('');
+      setOtpInput('');
+      setOtpState({ status: 'idle' });
+    }
+  };
+
+  const handleSendOtp = async () => {
+    const phoneErr = validatePhone(values.countryCode, values.mobileNumber);
+    if (phoneErr) {
+      setErrors((prev) => ({ ...prev, mobileNumber: phoneErr }));
+      setOtpState({ status: 'error', message: phoneErr });
+      return;
+    }
+
+    setErrors((prev) => ({ ...prev, mobileNumber: undefined }));
+    setOtpState({ status: 'sending' });
+
+    try {
+      const res = await fetch('/api/otp-send', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', Accept: 'application/json' },
+        body: JSON.stringify({
+          countryCode: values.countryCode,
+          mobileNumber: values.mobileNumber,
+        }),
+      });
+
+      const data = (await res.json().catch(() => null)) as
+        | {
+            status?: string;
+            challengeToken?: string;
+            phone?: string;
+            resendCooldownSeconds?: number;
+            retryAfterSec?: number;
+            error?: string;
+          }
+        | null;
+
+      if (res.status === 404 || res.status === 501 || data?.status === 'sms_unconfigured') {
+        setOtpState({
+          status: 'unconfigured',
+          message:
+            'Real SMS OTP delivery is not configured on the server yet (missing Twilio & OTP_SECRET environment variables in Vercel). Please connect directly via WhatsApp, Instagram, or Email on the left.',
+        });
+        return;
+      }
+
+      if (!res.ok || !data?.challengeToken) {
+        if (data?.retryAfterSec) {
+          setResendCooldown(data.retryAfterSec);
+        }
+        setOtpState({
+          status: 'error',
+          message: data?.error || 'Could not send OTP. Please check your number and try again.',
+        });
+        return;
+      }
+
+      setChallengeToken(data.challengeToken);
+      setVerificationProof('');
+      setOtpInput('');
+      setResendCooldown(data.resendCooldownSeconds ?? 60);
+      setOtpState({
+        status: 'sent',
+        message: `A 6-digit OTP has been sent via SMS to ${data.phone}. Valid for 5 minutes.`,
+      });
+    } catch {
+      setOtpState({
+        status: 'unconfigured',
+        message:
+          'SMS OTP endpoint is unreachable in local static preview. Deploy on Vercel with Twilio environment variables configured to send real SMS OTPs.',
+      });
+    }
+  };
+
+  const handleVerifyOtp = async () => {
+    const cleanOtp = otpInput.replace(/\D/g, '');
+    if (cleanOtp.length !== 6) {
+      setOtpState({
+        status: 'error',
+        message: 'Please enter the 6-digit OTP sent to your mobile number.',
+      });
+      return;
+    }
+
+    if (!challengeToken) {
+      setOtpState({
+        status: 'error',
+        message: 'No active OTP session. Please click Send OTP first.',
+      });
+      return;
+    }
+
+    setOtpState({ status: 'verifying' });
+    try {
+      const res = await fetch('/api/otp-verify', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', Accept: 'application/json' },
+        body: JSON.stringify({
+          challengeToken,
+          otp: cleanOtp,
+        }),
+      });
+
+      const data = (await res.json().catch(() => null)) as
+        | {
+            verified?: boolean;
+            verificationProof?: string;
+            phone?: string;
+            code?: string;
+            error?: string;
+          }
+        | null;
+
+      if (!res.ok || !data?.verified || !data.verificationProof) {
+        setOtpState({
+          status: 'error',
+          expired: data?.code === 'OTP_EXPIRED',
+          message: data?.error || 'Invalid OTP. Please check the code and try again.',
+        });
+        return;
+      }
+
+      setVerificationProof(data.verificationProof);
+      setOtpState({
+        status: 'verified',
+        verifiedPhone: data.phone || `${values.countryCode}${values.mobileNumber.replace(/\D/g, '')}`,
+      });
+    } catch {
+      setOtpState({
+        status: 'error',
+        message: 'Could not verify OTP right now. Please try again.',
+      });
+    }
+  };
 
   const handleSubmit = async (e: FormEvent<HTMLFormElement>) => {
     e.preventDefault();
 
-    // Honeypot check
     if (botcheck.trim().length > 0) {
       setSubmitState({
         status: 'error',
@@ -166,7 +338,6 @@ export function Contact({ preselectedService, preselectedNote }: ContactProps) {
       return;
     }
 
-    // Minimum submission-time check (3 seconds)
     const now = Date.now();
     if (now - formLoadedAtRef.current < 3000) {
       setSubmitState({
@@ -176,7 +347,6 @@ export function Contact({ preselectedService, preselectedNote }: ContactProps) {
       return;
     }
 
-    // Client-side rate limit (15s cooldown between submissions)
     if (lastSubmitAtRef.current > 0 && now - lastSubmitAtRef.current < 15000) {
       setSubmitState({
         status: 'error',
@@ -196,29 +366,39 @@ export function Contact({ preselectedService, preselectedNote }: ContactProps) {
       return;
     }
 
+    if (!verificationProof) {
+      setSubmitState({
+        status: 'error',
+        message: 'Please complete mobile OTP verification before submitting your project brief.',
+      });
+      return;
+    }
+
     const cleanPayload = {
       name: sanitizeInput(values.name, 80),
       businessName: sanitizeInput(values.businessName, 100),
       email: sanitizeInput(values.email, 150).toLowerCase(),
+      countryCode: values.countryCode,
+      mobileNumber: values.mobileNumber.replace(/\D/g, ''),
       service: sanitizeInput(values.service, 100),
       description: sanitizeInput(values.description, 2000),
+      verificationProof,
       botcheck,
       formLoadedAt: formLoadedAtRef.current,
     };
 
-    // Prevent duplicate submission of identical inquiry
-    const fingerprint = `${cleanPayload.email}|${cleanPayload.service}|${cleanPayload.description}`;
+    const fingerprint = `${cleanPayload.email}|${cleanPayload.mobileNumber}|${cleanPayload.service}|${cleanPayload.description}`;
     if (lastFingerprintRef.current === fingerprint) {
       setSubmitState({
         status: 'error',
-        message: 'You already submitted this exact inquiry. Please update your message if you need to add details.',
+        message:
+          'You already submitted this exact inquiry. Please update your message if you need to add details.',
       });
       return;
     }
 
     setSubmitState({ status: 'submitting' });
 
-    // 1. Try secure serverless email-ownership verification endpoint (/api/contact)
     try {
       const apiRes = await fetch('/api/contact', {
         method: 'POST',
@@ -230,111 +410,55 @@ export function Contact({ preselectedService, preselectedNote }: ContactProps) {
         | { status?: string; message?: string; error?: string }
         | null;
 
-      if (apiRes.ok && apiData?.status === 'verification_sent') {
-        lastSubmitAtRef.current = Date.now();
-        lastFingerprintRef.current = fingerprint;
-        setChallenge(generateChallenge());
-        setSubmitState({
-          status: 'verification_sent',
-          message:
-            apiData.message ||
-            `A verification link has been sent to ${cleanPayload.email}. Click it to complete your inquiry.`,
-        });
-        return;
-      }
-
-      // Hard server rejection (rate limit, duplicate, validation) — do not bypass to Web3Forms
-      if (apiRes.status === 400 || apiRes.status === 409 || apiRes.status === 429) {
+      if (!apiRes.ok) {
         setSubmitState({
           status: 'error',
-          message: apiData?.error || 'Your submission was rejected by server validation.',
+          message: apiData?.error || 'Could not submit your verified inquiry. Please try again.',
         });
         return;
-      }
-      // If 404 (local vite dev) or 501 (Resend verification env vars not yet set on Vercel),
-      // fall through cleanly to Web3Forms so the live contact form continues working.
-    } catch {
-      // Network/local dev fallback to Web3Forms below
-    }
-
-    // 2. Fallback to Web3Forms when /api/contact verification service is not configured
-    const endpoint = siteConfig.contact.formEndpoint.trim();
-    const accessKey = siteConfig.contact.web3formsAccessKey.trim();
-
-    if (!endpoint || (endpoint.includes('web3forms.com') && !accessKey)) {
-      setSubmitState({
-        status: 'unconfigured',
-        message: `Form backend is not configured yet — nothing was sent. Copy your formatted brief or send it directly to ${siteConfig.contact.email}.`,
-        formattedBrief: buildBrief(values),
-      });
-      return;
-    }
-
-    try {
-      const payload = {
-        access_key: accessKey,
-        subject: `New Project Brief: ${cleanPayload.service} — ${cleanPayload.businessName}`,
-        from_name: `${siteConfig.brandName} Website`,
-        name: cleanPayload.name,
-        business_name: cleanPayload.businessName,
-        email: cleanPayload.email,
-        service: cleanPayload.service,
-        message: cleanPayload.description,
-        botcheck: '',
-      };
-
-      const response = await fetch(endpoint, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json', Accept: 'application/json' },
-        body: JSON.stringify(payload),
-      });
-
-      const result = (await response.json().catch(() => null)) as
-        | { success?: boolean; message?: string }
-        | null;
-
-      if (!response.ok || (result && result.success === false)) {
-        throw new Error(result?.message || `Submission failed with status ${response.status}`);
       }
 
       lastSubmitAtRef.current = Date.now();
       lastFingerprintRef.current = fingerprint;
-      setChallenge(generateChallenge());
 
-      setSubmitState({
-        status: 'success',
-        message:
-          'Thank you! Your project brief has been delivered to our inbox. We will get back to you soon.',
-      });
-      setValues({
-        name: '',
-        businessName: '',
-        email: '',
-        service: servicesData[0].title,
-        description: '',
-        humanAnswer: '',
-      });
-    } catch (err) {
-      const errorMessage =
-        err instanceof Error && err.message
-          ? err.message
-          : 'We could not send your inquiry right now. Please try again or reach out via WhatsApp / Email.';
+      if (apiData?.status === 'verification_sent') {
+        setSubmitState({
+          status: 'verification_sent',
+          message:
+            apiData.message ||
+            'Mobile verified! Please click the confirmation link sent to your email.',
+        });
+      } else {
+        setSubmitState({
+          status: 'success',
+          message:
+            apiData?.message ||
+            'Mobile verified and project brief delivered to AI CREATIVES TN!',
+        });
+        setValues({
+          name: '',
+          businessName: '',
+          email: '',
+          countryCode: '+91',
+          mobileNumber: '',
+          service: servicesData[0].title,
+          description: '',
+        });
+        setOtpInput('');
+        setChallengeToken('');
+        setVerificationProof('');
+        setOtpState({ status: 'idle' });
+      }
+    } catch {
       setSubmitState({
         status: 'error',
-        message: errorMessage,
+        message:
+          'Network error while submitting your verified inquiry. Please try again or reach us on WhatsApp.',
       });
     }
   };
 
-  const handleCopyBrief = async (text: string) => {
-    try {
-      await navigator.clipboard.writeText(text);
-      setCopied(true);
-      setTimeout(() => setCopied(false), 2500);
-    } catch {
-      setCopied(false);
-    }
-  };
+  const isMobileVerified = otpState.status === 'verified' && Boolean(verificationProof);
 
   return (
     <section id="contact" className="relative py-20 sm:py-28">
@@ -358,7 +482,6 @@ export function Contact({ preselectedService, preselectedNote }: ContactProps) {
               </p>
 
               <div className="mt-6 space-y-4">
-                {/* Instagram CTA */}
                 <a
                   href={siteConfig.social.instagramUrl}
                   target="_blank"
@@ -381,7 +504,6 @@ export function Contact({ preselectedService, preselectedNote }: ContactProps) {
                   </span>
                 </a>
 
-                {/* WhatsApp CTA */}
                 {whatsappUrl && (
                   <a
                     href={whatsappUrl}
@@ -406,7 +528,6 @@ export function Contact({ preselectedService, preselectedNote }: ContactProps) {
                   </a>
                 )}
 
-                {/* Direct Email CTA */}
                 <a
                   href={`mailto:${siteConfig.contact.email}`}
                   className="group flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-white/10 bg-white/[0.03] p-4 transition-all hover:border-[#A020F0]/60 hover:bg-[#A020F0]/10 focus:outline-none focus-visible:ring-2 focus-visible:ring-[#A020F0]"
@@ -427,7 +548,6 @@ export function Contact({ preselectedService, preselectedNote }: ContactProps) {
                   </span>
                 </a>
 
-                {/* Telegram Channel CTA */}
                 <a
                   href={siteConfig.social.telegramUrl}
                   target="_blank"
@@ -572,6 +692,148 @@ export function Contact({ preselectedService, preselectedNote }: ContactProps) {
                 </div>
               </div>
 
+              {/* Mobile Number + Send OTP */}
+              <div className="mt-5">
+                <label
+                  htmlFor="contact-mobile"
+                  className="block text-xs font-semibold tracking-wider text-[#D4D4D8] uppercase"
+                >
+                  Mobile Number (OTP Required) <span className="text-[#A020F0]">*</span>
+                </label>
+
+                <div className="mt-2 flex flex-col gap-2.5 sm:flex-row sm:items-stretch">
+                  <div className="flex flex-1 gap-2">
+                    <select
+                      aria-label="Country code"
+                      value={values.countryCode}
+                      onChange={(e) => handlePhoneChange(e.target.value, values.mobileNumber)}
+                      className="w-[120px] shrink-0 rounded-xl border border-white/10 bg-[#050508] px-3 py-3 text-sm text-white transition-colors focus:border-[#A020F0] focus:outline-none"
+                    >
+                      {COUNTRY_CODES.map((c) => (
+                        <option key={c.code} value={c.code} className="bg-[#0b0b10] text-white">
+                          {c.label}
+                        </option>
+                      ))}
+                    </select>
+
+                    <div className="relative flex-1">
+                      <Phone
+                        className="pointer-events-none absolute top-1/2 left-3.5 h-4 w-4 -translate-y-1/2 text-[#A1A1AA]"
+                        aria-hidden="true"
+                      />
+                      <input
+                        id="contact-mobile"
+                        type="tel"
+                        inputMode="numeric"
+                        maxLength={15}
+                        value={values.mobileNumber}
+                        onChange={(e) => handlePhoneChange(values.countryCode, e.target.value)}
+                        placeholder={values.countryCode === '+91' ? '10-digit mobile number' : 'Mobile number'}
+                        aria-invalid={Boolean(errors.mobileNumber)}
+                        className="w-full rounded-xl border border-white/10 bg-[#050508] py-3 pr-4 pl-10 text-sm text-white placeholder-[#A1A1AA]/50 transition-colors focus:border-[#A020F0] focus:outline-none"
+                      />
+                    </div>
+                  </div>
+
+                  <button
+                    type="button"
+                    onClick={handleSendOtp}
+                    disabled={
+                      otpState.status === 'sending' ||
+                      resendCooldown > 0 ||
+                      isMobileVerified
+                    }
+                    className="inline-flex shrink-0 items-center justify-center gap-2 rounded-xl border border-[#A020F0]/60 bg-[#A020F0]/15 px-5 py-3 text-xs font-semibold text-[#E9D5FF] transition-all hover:bg-[#A020F0]/30 focus:outline-none focus-visible:ring-2 focus-visible:ring-[#A020F0] disabled:cursor-not-allowed disabled:opacity-55 sm:text-sm"
+                  >
+                    <KeyRound className="h-4 w-4" aria-hidden="true" />
+                    <span>
+                      {isMobileVerified
+                        ? 'Verified'
+                        : otpState.status === 'sending'
+                          ? 'Sending...'
+                          : resendCooldown > 0
+                            ? `Resend in ${resendCooldown}s`
+                            : challengeToken
+                              ? 'Resend OTP'
+                              : 'Send OTP'}
+                    </span>
+                  </button>
+                </div>
+
+                {errors.mobileNumber && (
+                  <p className="mt-1.5 text-xs text-rose-400">{errors.mobileNumber}</p>
+                )}
+              </div>
+
+              {/* Separate OTP Verification Interface */}
+              {(challengeToken || otpState.status !== 'idle') && (
+                <div className="mt-4 rounded-2xl border border-[#A020F0]/35 bg-[#050508]/90 p-4 sm:p-5">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <div className="flex items-center gap-2 text-xs font-semibold tracking-wider text-[#E9D5FF] uppercase">
+                      <ShieldCheck className="h-4 w-4 text-[#A020F0]" aria-hidden="true" />
+                      <span>Mobile OTP Verification</span>
+                    </div>
+
+                    {isMobileVerified && (
+                      <span className="inline-flex items-center gap-1.5 rounded-full border border-emerald-500/40 bg-emerald-500/15 px-3 py-0.5 text-xs font-semibold text-emerald-300">
+                        <CheckCircle2 className="h-3.5 w-3.5" aria-hidden="true" />
+                        <span>Verified ({otpState.verifiedPhone})</span>
+                      </span>
+                    )}
+                  </div>
+
+                  {!isMobileVerified && challengeToken && (
+                    <div className="mt-3 flex flex-col gap-2.5 sm:flex-row sm:items-center">
+                      <input
+                        id="contact-otp-input"
+                        type="text"
+                        inputMode="numeric"
+                        maxLength={6}
+                        value={otpInput}
+                        onChange={(e) => setOtpInput(e.target.value.replace(/\D/g, ''))}
+                        placeholder="Enter 6-digit OTP"
+                        aria-label="Enter 6-digit OTP"
+                        className="w-full rounded-xl border border-white/15 bg-[#0b0b10] px-4 py-2.5 text-sm tracking-[0.25em] text-white placeholder-[#A1A1AA]/50 placeholder:tracking-normal focus:border-[#A020F0] focus:outline-none sm:max-w-[210px]"
+                      />
+
+                      <button
+                        type="button"
+                        onClick={handleVerifyOtp}
+                        disabled={otpState.status === 'verifying'}
+                        className="inline-flex items-center justify-center gap-2 rounded-xl bg-gradient-to-r from-[#A020F0] to-[#7200FF] px-5 py-2.5 text-xs font-semibold text-white shadow-[0_0_20px_rgba(160,32,240,0.4)] transition-all hover:scale-[1.02] focus:outline-none focus-visible:ring-2 focus-visible:ring-[#A020F0] disabled:opacity-60 sm:text-sm"
+                      >
+                        <span>{otpState.status === 'verifying' ? 'Verifying...' : 'Verify OTP'}</span>
+                      </button>
+
+                      <button
+                        type="button"
+                        onClick={handleSendOtp}
+                        disabled={resendCooldown > 0 || otpState.status === 'sending'}
+                        className="inline-flex items-center justify-center gap-1.5 rounded-xl border border-white/15 px-3.5 py-2.5 text-xs font-medium text-[#A1A1AA] transition-colors hover:text-white disabled:opacity-50"
+                      >
+                        <RefreshCw className="h-3.5 w-3.5" aria-hidden="true" />
+                        <span>{resendCooldown > 0 ? `Resend (${resendCooldown}s)` : 'Resend OTP'}</span>
+                      </button>
+                    </div>
+                  )}
+
+                  {otpState.status === 'sent' && (
+                    <p className="mt-2.5 text-xs text-[#D8B4FE]">{otpState.message}</p>
+                  )}
+                  {otpState.status === 'error' && (
+                    <p role="alert" className="mt-2.5 text-xs text-rose-400">
+                      {otpState.expired ? 'Expired OTP: ' : ''}
+                      {otpState.message}
+                    </p>
+                  )}
+                  {otpState.status === 'unconfigured' && (
+                    <p role="status" className="mt-2.5 text-xs leading-relaxed text-amber-200/90">
+                      {otpState.message}
+                    </p>
+                  )}
+                </div>
+              )}
+
               {/* Project Description */}
               <div className="mt-5">
                 <label
@@ -592,48 +854,6 @@ export function Contact({ preselectedService, preselectedNote }: ContactProps) {
                 />
                 {errors.description && (
                   <p className="mt-1.5 text-xs text-rose-400">{errors.description}</p>
-                )}
-              </div>
-
-              {/* Lightweight Accessible Human Check */}
-              <div className="mt-5 rounded-2xl border border-white/10 bg-[#050508]/80 p-4">
-                <div className="flex flex-wrap items-center justify-between gap-3">
-                  <label
-                    htmlFor="contact-human-check"
-                    className="flex items-center gap-2 text-xs font-semibold tracking-wider text-[#D4D4D8] uppercase"
-                  >
-                    <ShieldCheck className="h-4 w-4 text-[#A020F0]" aria-hidden="true" />
-                    <span>
-                      Human Check: What is {challenge.a} + {challenge.b}?{' '}
-                      <span className="text-[#A020F0]">*</span>
-                    </span>
-                  </label>
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setChallenge(generateChallenge());
-                      setValues((prev) => ({ ...prev, humanAnswer: '' }));
-                    }}
-                    className="inline-flex items-center gap-1 rounded-md text-xs text-[#A1A1AA] hover:text-white focus:outline-none focus-visible:ring-2 focus-visible:ring-[#A020F0]"
-                    aria-label="Refresh verification question"
-                  >
-                    <RefreshCw className="h-3 w-3" aria-hidden="true" />
-                    <span>New question</span>
-                  </button>
-                </div>
-                <input
-                  id="contact-human-check"
-                  type="text"
-                  inputMode="numeric"
-                  maxLength={4}
-                  value={values.humanAnswer}
-                  onChange={(e) => setValues({ ...values, humanAnswer: e.target.value })}
-                  placeholder="Enter answer"
-                  aria-invalid={Boolean(errors.humanAnswer)}
-                  className="mt-2.5 w-full max-w-[180px] rounded-xl border border-white/10 bg-[#0b0b10] px-3.5 py-2 text-sm text-white placeholder-[#A1A1AA]/50 transition-colors focus:border-[#A020F0] focus:outline-none"
-                />
-                {errors.humanAnswer && (
-                  <p className="mt-1.5 text-xs text-rose-400">{errors.humanAnswer}</p>
                 )}
               </div>
 
@@ -668,67 +888,22 @@ export function Contact({ preselectedService, preselectedNote }: ContactProps) {
                 </div>
               )}
 
-              {submitState.status === 'unconfigured' && (
-                <div
-                  role="status"
-                  className="mt-5 space-y-3 rounded-2xl border border-[#A020F0]/45 bg-[#A020F0]/10 p-4 text-sm text-[#E9D5FF]"
-                >
-                  <div className="flex items-start gap-3">
-                    <AlertCircle className="mt-0.5 h-5 w-5 shrink-0 text-[#A020F0]" />
-                    <p>{submitState.message}</p>
-                  </div>
-                  <div className="flex flex-wrap gap-2.5 pl-8">
-                    <button
-                      type="button"
-                      onClick={() => handleCopyBrief(submitState.formattedBrief)}
-                      className="inline-flex items-center gap-1.5 rounded-full border border-white/20 bg-white/10 px-4 py-1.5 text-xs font-semibold text-white hover:bg-white/20"
-                    >
-                      {copied ? (
-                        <>
-                          <Check className="h-3.5 w-3.5 text-emerald-400" />
-                          <span>Brief Copied</span>
-                        </>
-                      ) : (
-                        <>
-                          <Copy className="h-3.5 w-3.5" />
-                          <span>Copy Formatted Brief</span>
-                        </>
-                      )}
-                    </button>
-                    <a
-                      href={`mailto:${siteConfig.contact.email}?subject=${encodeURIComponent(
-                        `Project Inquiry: ${values.service} — ${values.businessName}`,
-                      )}&body=${encodeURIComponent(submitState.formattedBrief)}`}
-                      className="inline-flex items-center gap-1.5 rounded-full border border-white/20 bg-white/10 px-4 py-1.5 text-xs font-semibold text-white hover:bg-white/20"
-                    >
-                      <Mail className="h-3.5 w-3.5" />
-                      <span>Send via Email</span>
-                    </a>
-                    <a
-                      href={siteConfig.social.instagramUrl}
-                      target="_blank"
-                      rel="noopener noreferrer"
-                      className="inline-flex items-center gap-1.5 rounded-full bg-gradient-to-r from-[#A020F0] to-[#7200FF] px-4 py-1.5 text-xs font-semibold text-white"
-                    >
-                      <InstagramIcon className="h-3.5 w-3.5" />
-                      <span>Open Instagram DM</span>
-                    </a>
-                  </div>
-                </div>
-              )}
-
               <div className="mt-6 flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
                 <p className="text-xs text-[#A1A1AA]">
-                  All fields marked <span className="text-[#A020F0]">*</span> are required.
+                  {isMobileVerified
+                    ? 'Mobile verified — ready to submit your brief.'
+                    : 'Verify your mobile number via OTP to enable submission.'}
                 </p>
                 <button
                   type="submit"
-                  disabled={submitState.status === 'submitting'}
-                  className="inline-flex items-center justify-center gap-2 rounded-full bg-gradient-to-r from-[#A020F0] to-[#7200FF] px-7 py-3.5 text-sm font-semibold text-white shadow-[0_0_28px_rgba(160,32,240,0.45)] transition-all hover:scale-[1.02] hover:shadow-[0_0_38px_rgba(160,32,240,0.75)] focus:outline-none focus-visible:ring-2 focus-visible:ring-[#A020F0] disabled:opacity-60"
+                  disabled={!isMobileVerified || submitState.status === 'submitting'}
+                  className="inline-flex items-center justify-center gap-2 rounded-full bg-gradient-to-r from-[#A020F0] to-[#7200FF] px-7 py-3.5 text-sm font-semibold text-white shadow-[0_0_28px_rgba(160,32,240,0.45)] transition-all hover:scale-[1.02] hover:shadow-[0_0_38px_rgba(160,32,240,0.75)] focus:outline-none focus-visible:ring-2 focus-visible:ring-[#A020F0] disabled:cursor-not-allowed disabled:opacity-45 disabled:hover:scale-100"
                 >
                   <Send className="h-4 w-4" aria-hidden="true" />
                   <span>
-                    {submitState.status === 'submitting' ? 'Verifying & Sending...' : 'Send Project Brief'}
+                    {submitState.status === 'submitting'
+                      ? 'Submitting...'
+                      : 'Submit Project Brief'}
                   </span>
                 </button>
               </div>
