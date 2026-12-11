@@ -109,8 +109,7 @@ export function Contact({ preselectedService, preselectedNote }: ContactProps) {
     if (!endpoint || (endpoint.includes('web3forms.com') && !accessKey)) {
       setSubmitState({
         status: 'unconfigured',
-        message:
-          'Web3Forms is wired up, but VITE_WEB3FORMS_ACCESS_KEY is not set yet — so nothing was sent to a server. Add your Web3Forms key in Vercel Environment Variables (or src/config/site.ts) to receive submissions directly in mohulram07@gmail.com.',
+        message: `Web3Forms is wired up, but VITE_WEB3FORMS_ACCESS_KEY is not set yet — so nothing was sent to a server. Add your Web3Forms key in Vercel Environment Variables (or src/config/site.ts) to receive submissions directly in ${siteConfig.contact.email}.`,
         formattedBrief: buildBrief(values),
       });
       return;
@@ -188,7 +187,7 @@ export function Contact({ preselectedService, preselectedNote }: ContactProps) {
         <SectionHeading
           eyebrow="Get In Touch"
           title="Let's Build Something Extraordinary"
-          description="Tell us about your brand, timeline, and goals. We're ready to help you design, create, and grow."
+          description={"Tell us about your brand, timeline, and goals. We're ready to help you design, create, and\u00A0grow."}
         />
 
         <div className="mt-14 grid gap-10 lg:grid-cols-12">
@@ -209,18 +208,20 @@ export function Contact({ preselectedService, preselectedNote }: ContactProps) {
                   href={siteConfig.social.instagramUrl}
                   target="_blank"
                   rel="noopener noreferrer"
-                  className="group flex items-center justify-between rounded-2xl border border-[#A020F0]/40 bg-gradient-to-r from-[#A020F0]/15 to-[#7200FF]/10 p-4 transition-all hover:border-[#A020F0] hover:shadow-[0_0_24px_rgba(160,32,240,0.3)]"
+                  className="group flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-[#A020F0]/40 bg-gradient-to-r from-[#A020F0]/15 to-[#7200FF]/10 p-4 transition-all hover:border-[#A020F0] hover:shadow-[0_0_24px_rgba(160,32,240,0.3)] focus:outline-none focus-visible:ring-2 focus-visible:ring-[#A020F0]"
                 >
-                  <div className="flex items-center gap-3.5">
-                    <div className="flex h-11 w-11 items-center justify-center rounded-xl bg-[#A020F0]/20 text-[#E9D5FF]">
+                  <div className="flex min-w-0 items-center gap-3.5">
+                    <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-[#A020F0]/20 text-[#E9D5FF]">
                       <InstagramIcon className="h-5 w-5" />
                     </div>
-                    <div>
-                      <p className="font-display text-sm font-bold text-white">Instagram</p>
-                      <p className="text-xs text-[#D8B4FE]">{siteConfig.social.instagramHandle}</p>
+                    <div className="min-w-0">
+                      <p className="text-sm font-bold text-white">Instagram</p>
+                      <p className="truncate text-xs text-[#D8B4FE]">
+                        {siteConfig.social.instagramHandle}
+                      </p>
                     </div>
                   </div>
-                  <span className="rounded-full border border-white/15 px-3 py-1 text-xs font-medium text-white transition-colors group-hover:bg-[#A020F0]">
+                  <span className="shrink-0 rounded-full border border-white/15 px-3 py-1 text-xs font-medium text-white transition-colors group-hover:bg-[#A020F0]">
                     Follow / DM
                   </span>
                 </a>
@@ -231,20 +232,20 @@ export function Contact({ preselectedService, preselectedNote }: ContactProps) {
                     href={whatsappUrl}
                     target="_blank"
                     rel="noopener noreferrer"
-                    className="group flex items-center justify-between rounded-2xl border border-emerald-500/35 bg-emerald-500/10 p-4 transition-all hover:border-emerald-400"
+                    className="group flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-emerald-500/35 bg-emerald-500/10 p-4 transition-all hover:border-emerald-400 focus:outline-none focus-visible:ring-2 focus-visible:ring-emerald-400"
                   >
-                    <div className="flex items-center gap-3.5">
-                      <div className="flex h-11 w-11 items-center justify-center rounded-xl bg-emerald-500/20 text-emerald-300">
-                        <MessageCircle className="h-5 w-5" />
+                    <div className="flex min-w-0 items-center gap-3.5">
+                      <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-emerald-500/20 text-emerald-300">
+                        <MessageCircle className="h-5 w-5" aria-hidden="true" />
                       </div>
-                      <div>
-                        <p className="font-display text-sm font-bold text-white">WhatsApp</p>
-                        <p className="text-xs text-emerald-200/80">
+                      <div className="min-w-0">
+                        <p className="text-sm font-bold text-white">WhatsApp</p>
+                        <p className="truncate text-xs text-emerald-200/80">
                           {siteConfig.whatsapp.displayNumber}
                         </p>
                       </div>
                     </div>
-                    <span className="rounded-full border border-emerald-400/30 px-3 py-1 text-xs font-medium text-emerald-200 transition-colors group-hover:bg-emerald-500/20">
+                    <span className="shrink-0 rounded-full border border-emerald-400/30 px-3 py-1 text-xs font-medium text-emerald-200 transition-colors group-hover:bg-emerald-500/20">
                       Chat Now
                     </span>
                   </a>
@@ -253,15 +254,15 @@ export function Contact({ preselectedService, preselectedNote }: ContactProps) {
                 {/* Direct Email CTA */}
                 <a
                   href={`mailto:${siteConfig.contact.email}`}
-                  className="group flex items-center justify-between rounded-2xl border border-white/10 bg-white/[0.03] p-4 transition-all hover:border-[#A020F0]/60 hover:bg-[#A020F0]/10"
+                  className="group flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-white/10 bg-white/[0.03] p-4 transition-all hover:border-[#A020F0]/60 hover:bg-[#A020F0]/10 focus:outline-none focus-visible:ring-2 focus-visible:ring-[#A020F0]"
                 >
-                  <div className="flex items-center gap-3.5">
-                    <div className="flex h-11 w-11 items-center justify-center rounded-xl bg-white/10 text-[#E9D5FF]">
-                      <Mail className="h-5 w-5" />
+                  <div className="flex min-w-0 items-center gap-3.5">
+                    <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-white/10 text-[#E9D5FF]">
+                      <Mail className="h-5 w-5" aria-hidden="true" />
                     </div>
                     <div className="min-w-0">
-                      <p className="font-display text-sm font-bold text-white">Email</p>
-                      <p className="truncate text-xs text-[#A1A1AA]">
+                      <p className="text-sm font-bold text-white">Email</p>
+                      <p className="break-all text-xs text-[#A1A1AA]">
                         {siteConfig.contact.email}
                       </p>
                     </div>
@@ -276,28 +277,28 @@ export function Contact({ preselectedService, preselectedNote }: ContactProps) {
                   href={siteConfig.social.telegramUrl}
                   target="_blank"
                   rel="noopener noreferrer"
-                  className="group flex items-center justify-between rounded-2xl border border-sky-500/35 bg-sky-500/10 p-4 transition-all hover:border-sky-400"
+                  className="group flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-sky-500/35 bg-sky-500/10 p-4 transition-all hover:border-sky-400 focus:outline-none focus-visible:ring-2 focus-visible:ring-sky-400"
                 >
-                  <div className="flex items-center gap-3.5">
-                    <div className="flex h-11 w-11 items-center justify-center rounded-xl bg-sky-500/20 text-sky-300">
+                  <div className="flex min-w-0 items-center gap-3.5">
+                    <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-sky-500/20 text-sky-300">
                       <TelegramIcon className="h-5 w-5" />
                     </div>
-                    <div>
-                      <p className="font-display text-sm font-bold text-white">Telegram Channel</p>
-                      <p className="text-xs text-sky-200/80">
+                    <div className="min-w-0">
+                      <p className="text-sm font-bold text-white">Telegram Channel</p>
+                      <p className="truncate text-xs text-sky-200/80">
                         {siteConfig.social.telegramHandle}
                       </p>
                     </div>
                   </div>
-                  <span className="rounded-full border border-sky-400/30 px-3 py-1 text-xs font-medium text-sky-200 transition-colors group-hover:bg-sky-500/20">
+                  <span className="shrink-0 rounded-full border border-sky-400/30 px-3 py-1 text-xs font-medium text-sky-200 transition-colors group-hover:bg-sky-500/20">
                     Join
                   </span>
                 </a>
               </div>
 
               <div className="mt-6 flex items-center gap-2.5 border-t border-white/10 pt-5 text-xs text-[#A1A1AA]">
-                <MapPin className="h-4 w-4 text-[#A020F0]" />
-                <span>Based in {siteConfig.location} • Serving brands digitally</span>
+                <MapPin className="h-4 w-4 shrink-0 text-[#A020F0]" aria-hidden="true" />
+                <span>Based in Tamil&nbsp;Nadu, India • Serving brands digitally</span>
               </div>
             </div>
           </Reveal>

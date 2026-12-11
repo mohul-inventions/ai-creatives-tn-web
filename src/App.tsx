@@ -6,9 +6,11 @@ import { Footer } from './components/Footer';
 import { Hero } from './components/Hero';
 import { Navbar } from './components/Navbar';
 import { Portfolio } from './components/Portfolio';
+import { Pricing } from './components/Pricing';
 import { Process } from './components/Process';
 import { Services } from './components/Services';
 import { WhyChooseUs } from './components/WhyChooseUs';
+import type { PricingTier } from './data/pricing';
 
 export function App() {
   const [selectedService, setSelectedService] = useState<string | undefined>(undefined);
@@ -26,6 +28,17 @@ export function App() {
     );
   };
 
+  const handleSelectPackage = (tier: PricingTier) => {
+    setSelectedService(
+      tier.category === 'website'
+        ? 'Website Design & Development'
+        : 'Poster Design & Advertisements',
+    );
+    setSelectedNote(
+      `Interested in the ${tier.name} package (${tier.price} • ${tier.deliveryEstimate}).`,
+    );
+  };
+
   return (
     <MotionConfig reducedMotion="user">
       <div className="min-h-screen bg-[#050505] text-white">
@@ -37,6 +50,7 @@ export function App() {
           <Portfolio onRequestSimilar={handleRequestSimilarConcept} />
           <WhyChooseUs />
           <Process />
+          <Pricing onSelectPackage={handleSelectPackage} />
           <Contact preselectedService={selectedService} preselectedNote={selectedNote} />
         </main>
         <Footer />

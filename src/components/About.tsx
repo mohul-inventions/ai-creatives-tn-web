@@ -1,7 +1,8 @@
 import { motion, useReducedMotion } from 'framer-motion';
-import { Compass, Layers, Sparkles } from 'lucide-react';
-import { Reveal, SectionHeading } from './MotionPrimitives';
+import { Compass, Layers, Sparkles, UserCheck } from 'lucide-react';
+import { founderProfile } from '../data/agency';
 import { siteConfig } from '../config/site';
+import { Reveal, SectionHeading } from './MotionPrimitives';
 
 const pillars = [
   {
@@ -31,12 +32,12 @@ export function About() {
   const shouldReduceMotion = useReducedMotion();
 
   return (
-    <section id="about" className="relative overflow-hidden py-24 sm:py-32">
+    <section id="about" className="relative overflow-hidden py-20 sm:py-28">
       <div className="pointer-events-none absolute inset-x-0 top-0 h-px bg-gradient-to-r from-transparent via-[#A020F0]/40 to-transparent" />
 
       <div className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8">
-        <div className="grid items-center gap-12 lg:grid-cols-12 lg:gap-16">
-          {/* Left Narrative */}
+        <div className="grid items-start gap-12 lg:grid-cols-12 lg:gap-16">
+          {/* Left Narrative + Studio Leadership */}
           <div className="lg:col-span-6">
             <SectionHeading
               eyebrow="About The Agency"
@@ -44,10 +45,13 @@ export function About() {
               align="left"
             />
 
-            <Reveal delay={0.1} className="mt-6 space-y-5 text-base leading-relaxed text-[#A1A1AA] sm:text-lg">
+            <Reveal
+              delay={0.1}
+              className="mt-6 space-y-5 text-base leading-relaxed text-[#A1A1AA] sm:text-lg"
+            >
               <p>
                 <span className="font-semibold text-white">AI CREATIVES TN</span> is a
-                Tamil Nadu-based creative digital agency helping ambitious businesses
+                Tamil&nbsp;Nadu-based creative digital agency helping ambitious businesses
                 establish a sharp, unforgettable digital identity.
               </p>
               <p>
@@ -58,21 +62,44 @@ export function About() {
               </p>
             </Reveal>
 
+            {/* Founder / Studio Leadership Block (uses only verified project details) */}
             <Reveal delay={0.2} className="mt-8">
-              <div className="inline-flex items-center gap-4 rounded-2xl border border-white/10 bg-white/[0.03] p-4 backdrop-blur-md">
-                <img
-                  src={siteConfig.logoPath}
-                  alt="AI CREATIVES TN"
-                  loading="lazy"
-                  className="h-12 w-12 rounded-full border border-[#A020F0]/50 object-cover"
-                />
-                <div>
-                  <p className="font-display text-sm font-semibold text-white">
-                    {siteConfig.tagline}
-                  </p>
-                  <p className="text-xs text-[#A1A1AA]">
-                    Rooted in {siteConfig.location} • Crafting for modern brands
-                  </p>
+              <div className="rounded-3xl border border-[#A020F0]/30 bg-gradient-to-br from-white/[0.04] to-white/[0.01] p-6 backdrop-blur-md">
+                <div className="flex flex-wrap items-center gap-4">
+                  <img
+                    src={siteConfig.logoPath}
+                    alt="AI CREATIVES TN"
+                    loading="lazy"
+                    className="h-14 w-14 shrink-0 rounded-full border border-[#A020F0]/60 object-cover"
+                  />
+                  <div className="min-w-0 flex-1">
+                    <div className="flex flex-wrap items-center gap-2">
+                      <span className="inline-flex items-center gap-1.5 rounded-full border border-[#A020F0]/40 bg-[#A020F0]/15 px-2.5 py-0.5 text-[11px] font-semibold text-[#E9D5FF]">
+                        <UserCheck className="h-3 w-3" aria-hidden="true" />
+                        Studio Leadership
+                      </span>
+                      <span className="text-xs text-[#A1A1AA]">{founderProfile.location}</span>
+                    </div>
+                    <h3 className="mt-1.5 text-lg font-bold text-white">
+                      {founderProfile.founderName || founderProfile.studioName}
+                    </h3>
+                    <p className="text-xs font-medium text-[#D8B4FE]">{founderProfile.role}</p>
+                  </div>
+                </div>
+
+                <p className="mt-4 text-sm leading-relaxed text-[#A1A1AA]">
+                  {founderProfile.bio}
+                </p>
+
+                <div className="mt-4 flex flex-wrap gap-2 border-t border-white/10 pt-4">
+                  {founderProfile.focusAreas.map((area) => (
+                    <span
+                      key={area}
+                      className="rounded-lg border border-white/10 bg-white/[0.03] px-2.5 py-1 text-xs text-[#D4D4D8]"
+                    >
+                      {area}
+                    </span>
+                  ))}
                 </div>
               </div>
             </Reveal>
@@ -96,14 +123,12 @@ export function About() {
 
                   <div className="flex items-start gap-5">
                     <div className="flex h-12 w-12 shrink-0 items-center justify-center rounded-xl border border-[#A020F0]/35 bg-[#A020F0]/10 text-[#D8B4FE] transition-transform duration-300 group-hover:scale-110">
-                      <Icon className="h-5 w-5" />
+                      <Icon className="h-5 w-5" aria-hidden="true" />
                     </div>
                     <div className="min-w-0 flex-1">
                       <div className="flex items-center justify-between gap-2">
-                        <h3 className="font-display text-xl font-bold text-white">
-                          {pillar.title}
-                        </h3>
-                        <span className="font-mono text-xs text-[#A020F0]">
+                        <h3 className="text-xl font-bold text-white">{pillar.title}</h3>
+                        <span className="text-xs font-semibold text-[#A020F0]">
                           {pillar.number}
                         </span>
                       </div>

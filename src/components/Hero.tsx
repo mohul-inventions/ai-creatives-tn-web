@@ -87,9 +87,9 @@ export function Hero() {
             <Sparkles className="h-3.5 w-3.5 text-[#A020F0]" />
             <span>{siteConfig.motto}</span>
             <span className="hidden text-white/30 sm:inline">•</span>
-            <span className="hidden items-center gap-1 text-[#A1A1AA] sm:inline-flex">
-              <MapPin className="h-3 w-3 text-[#A020F0]" />
-              Tamil Nadu
+            <span className="hidden items-center gap-1 whitespace-nowrap text-[#A1A1AA] sm:inline-flex">
+              <MapPin className="h-3 w-3 text-[#A020F0]" aria-hidden="true" />
+              Tamil&nbsp;Nadu
             </span>
           </motion.div>
 
@@ -214,7 +214,7 @@ export function Hero() {
                 AI CREATIVES <span className="text-[#A020F0]">TN</span>
               </p>
               <p className="text-xs tracking-[0.2em] text-[#A1A1AA] uppercase">
-                Creative Digital Agency • Tamil Nadu
+                Creative Digital Agency • Tamil&nbsp;Nadu
               </p>
             </div>
           </div>

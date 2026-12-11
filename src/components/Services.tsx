@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { AnimatePresence, motion, useReducedMotion } from 'framer-motion';
 import { ArrowRight, CheckCircle2, X } from 'lucide-react';
 import { servicesData, type ServiceItem } from '../data/services';
@@ -11,6 +11,17 @@ interface ServicesProps {
 export function Services({ onSelectService }: ServicesProps) {
   const [selectedService, setSelectedService] = useState<ServiceItem | null>(null);
   const shouldReduceMotion = useReducedMotion();
+
+  useEffect(() => {
+    if (!selectedService) return;
+    const handleKeyDown = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') {
+        setSelectedService(null);
+      }
+    };
+    window.addEventListener('keydown', handleKeyDown);
+    return () => window.removeEventListener('keydown', handleKeyDown);
+  }, [selectedService]);
 
   const handleInquire = (service: ServiceItem) => {
     setSelectedService(null);
@@ -27,7 +38,7 @@ export function Services({ onSelectService }: ServicesProps) {
         <SectionHeading
           eyebrow="Our Capabilities"
           title="Creative & Digital Services"
-          description="Everything your business needs to look extraordinary, communicate clearly, and grow online."
+          description={'Everything your business needs to look extraordinary, communicate clearly, and grow\u00A0online.'}
         />
 
         <div className="mt-14 grid gap-6 sm:grid-cols-2 lg:grid-cols-3">

@@ -1,6 +1,6 @@
 /**
  * Central site configuration for AI CREATIVES TN.
- * Update contact channels, WhatsApp number, and backend form endpoint here.
+ * Update contact channels, WhatsApp number, and Web3Forms configuration here.
  */
 export const siteConfig = {
   brandName: 'AI CREATIVES TN',
@@ -18,8 +18,7 @@ export const siteConfig = {
   },
 
   /**
-   * Configure WhatsApp phone number in international format without '+' or spaces
-   * (e.g. '919876543210'). Leave empty until a live business number is set.
+   * Business WhatsApp number in international format without '+' or spaces.
    */
   whatsapp: {
     phoneNumber: '916381761164',
@@ -29,16 +28,15 @@ export const siteConfig = {
   },
 
   /**
-   * Web3Forms backend integration.
-   * Set VITE_WEB3FORMS_ACCESS_KEY in your Vercel Environment Variables (recommended)
-   * or paste your Web3Forms access key directly below.
+   * Web3Forms backend integration for aicreativestn@gmail.com.
+   * Note: Web3Forms access keys are public client-side identifiers designed for browser forms.
    */
   contact: {
-    email: 'mohulram07@gmail.com',
+    email: 'aicreativestn@gmail.com',
     formEndpoint: 'https://api.web3forms.com/submit',
     web3formsAccessKey:
       (import.meta.env.VITE_WEB3FORMS_ACCESS_KEY as string | undefined) ||
-      '0a17c3c3-4a94-4d53-a88d-5c20cbdf2850',
+      'd3b27e47-66e0-4842-9ba0-ab53d6dad2ac',
   },
 } as const;
 

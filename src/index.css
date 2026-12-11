@@ -1,9 +1,10 @@
 @import "tailwindcss";
 
 @theme {
-  --font-display: "Space Grotesk", ui-sans-serif, system-ui, sans-serif;
-  --font-sans: "Plus Jakarta Sans", ui-sans-serif, system-ui, sans-serif;
-  --font-mono: "JetBrains Mono", ui-monospace, SFMono-Regular, monospace;
+  --font-display: "Cambria", Georgia, serif;
+  --font-sans: "Cambria", Georgia, serif;
+  --font-serif: "Cambria", Georgia, serif;
+  --font-mono: "Cambria", Georgia, serif;
 
   --color-obsidian: #050505;
   --color-surface: #0b0b10;
@@ -25,6 +26,7 @@
   body {
     background-color: #050505;
     color: #ffffff;
+    font-family: var(--font-sans);
     overflow-x: clip;
   }
 
@@ -32,8 +34,15 @@
   h2,
   h3,
   h4,
-  .font-display {
-    font-family: var(--font-display);
+  h5,
+  h6,
+  button,
+  input,
+  textarea,
+  select,
+  .font-display,
+  .font-mono {
+    font-family: var(--font-sans);
   }
 }
 

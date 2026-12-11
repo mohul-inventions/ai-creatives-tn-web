@@ -5,6 +5,7 @@ import {
   Smartphone,
   ScanEye,
   Target,
+  MessageSquare,
   Compass,
   Layers,
   Code2,
@@ -44,7 +45,7 @@ export const whyChooseUsData: WhyChooseItem[] = [
     id: 'attention-to-detail',
     title: 'Attention to Detail',
     description:
-      'From kerning and contrast ratios to micro-interactions, every detail is tuned for a premium finish.',
+      'From typography and contrast ratios to micro-interactions, every detail is tuned for a refined finish.',
     icon: ScanEye,
   },
   {
@@ -53,6 +54,13 @@ export const whyChooseUsData: WhyChooseItem[] = [
     description:
       'Design with purpose — structured around clarity, customer trust, and measurable inquiry conversion.',
     icon: Target,
+  },
+  {
+    id: 'transparent-communication',
+    title: 'Transparent Communication',
+    description:
+      'Clear project milestones, defined revision rounds, and direct updates via WhatsApp, Instagram, and email.',
+    icon: MessageSquare,
   },
 ];
 
@@ -98,3 +106,21 @@ export const processSteps: ProcessStep[] = [
     icon: Rocket,
   },
 ];
+
+/**
+ * Editable Founder / Studio Leadership profile.
+ * Fill in founderName, role, bio, and optional verified links when ready.
+ * Leave empty to avoid displaying unverified claims.
+ */
+export const founderProfile = {
+  studioName: 'AI CREATIVES TN',
+  location: 'Tamil\u00A0Nadu, India',
+  founderName: '',
+  role: 'Founder & Creative Lead',
+  bio: 'Leading creative direction, brand identity, and frontend web experiences for businesses across Tamil\u00A0Nadu.',
+  focusAreas: [
+    'Web Design & Frontend Engineering',
+    'Brand Identity & Poster Creatives',
+    'Social Media Visual Systems',
+  ],
+};

@@ -57,7 +57,7 @@ export function SectionHeading({
         {title}
       </h2>
       {description && (
-        <p className="mt-4 text-base leading-relaxed text-[#A1A1AA] sm:text-lg">
+        <p className="mt-4 text-base leading-relaxed text-pretty text-[#A1A1AA] sm:text-lg">
           {description}
         </p>
       )}
