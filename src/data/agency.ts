@@ -147,6 +147,22 @@ export const teamLeadership: TeamMemberProfile[] = [
     ],
   },
   {
+    id: 'cofounder-chaarushree',
+    name: 'D. Chaarushree',
+    designation: 'Co-Founder – AI CREATIVES TN',
+    studioName: 'AI CREATIVES TN',
+    location: 'Tamil\u00A0Nadu, India',
+    photoPath: '/cofounder.jpg',
+    agencyInstagramUrl: 'https://www.instagram.com/aicr.eativestn/',
+    bio: 'Co-leading brand strategy, creative coordination, and client-focused digital solutions at AI CREATIVES TN.',
+    focusAreas: [
+      'Brand Strategy',
+      'Creative Coordination',
+      'Client Collaboration',
+    ],
+    authorizedPublicEmail: '',
+  },
+  {
     id: 'cto-kannan-c',
     name: 'Kannan C',
     designation: 'Chief Technology Officer (CTO)',

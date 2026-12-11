@@ -127,7 +127,7 @@ export function About() {
             </p>
           </Reveal>
 
-          <div className="mt-10 grid gap-8 lg:grid-cols-2">
+          <div className="mt-10 grid gap-8 md:grid-cols-2 lg:grid-cols-3">
             {teamLeadership.map((member, idx) => (
               <motion.article
                 key={member.id}
@@ -140,9 +140,9 @@ export function About() {
               >
                 <div className="pointer-events-none absolute -top-20 -right-20 h-56 w-56 rounded-full bg-[#A020F0]/12 blur-[90px] transition-opacity group-hover:bg-[#A020F0]/22" />
 
-                <div className="relative flex flex-1 flex-col gap-6 sm:flex-row sm:items-start">
+                <div className="relative flex flex-1 flex-col gap-6">
                   {/* Member Photograph */}
-                  <div className="mx-auto w-full max-w-[200px] shrink-0 sm:mx-0 sm:w-[170px]">
+                  <div className="mx-auto w-full max-w-[240px] shrink-0">
                     <div className="relative overflow-hidden rounded-2xl border-2 border-[#A020F0]/50 bg-[#050508] shadow-[0_0_32px_rgba(160,32,240,0.22)]">
                       <img
                         src={member.photoPath}
