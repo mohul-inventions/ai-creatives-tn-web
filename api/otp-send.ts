@@ -1,7 +1,6 @@
 import {
   checkOtpSendLimits,
-  createOtpChallenge,
-  generateSecureOtp,
+  createVerifySessionChallenge,
   normalizePhoneNumber,
 } from './_lib/otp.js';
 
@@ -51,30 +50,26 @@ export default async function handler(req: VercelReq, res: VercelRes) {
 
   const accountSid = process.env.TWILIO_ACCOUNT_SID?.trim();
   const authToken = process.env.TWILIO_AUTH_TOKEN?.trim();
-  const fromNumber = process.env.TWILIO_FROM_NUMBER?.trim();
+  const verifyServiceSid = process.env.TWILIO_VERIFY_SERVICE_SID?.trim();
   const otpSecret = process.env.OTP_SECRET?.trim();
 
-  if (!accountSid || !authToken || !fromNumber || !otpSecret) {
+  if (!accountSid || !authToken || !verifyServiceSid || !otpSecret) {
     return res.status(501).json({
       status: 'sms_unconfigured',
       error:
-        'SMS OTP provider is not configured on the server yet. Add TWILIO_ACCOUNT_SID, TWILIO_AUTH_TOKEN, TWILIO_FROM_NUMBER, and OTP_SECRET in Vercel Environment Variables.',
+        'Twilio Verify is not configured on the server yet. Add TWILIO_ACCOUNT_SID, TWILIO_AUTH_TOKEN, TWILIO_VERIFY_SERVICE_SID, and OTP_SECRET in Vercel Environment Variables.',
     });
   }
 
-  const otp = generateSecureOtp();
-  const challengeToken = createOtpChallenge(normalized.e164, otp, otpSecret);
-
-  const twilioUrl = `https://api.twilio.com/2010-04-01/Accounts/${encodeURIComponent(accountSid)}/Messages.json`;
+  const twilioVerifyUrl = `https://verify.twilio.com/v2/Services/${encodeURIComponent(verifyServiceSid)}/Verifications`;
   const authHeader = Buffer.from(`${accountSid}:${authToken}`, 'utf8').toString('base64');
 
   const formParams = new URLSearchParams({
     To: normalized.e164,
-    From: fromNumber,
-    Body: `AI CREATIVES TN verification code: ${otp}. Valid for 5 minutes. Do not share this code.`,
+    Channel: 'sms',
   });
 
-  const smsRes = await fetch(twilioUrl, {
+  const smsRes = await fetch(twilioVerifyUrl, {
     method: 'POST',
     headers: {
       Authorization: `Basic ${authHeader}`,
@@ -88,9 +83,11 @@ export default async function handler(req: VercelReq, res: VercelRes) {
     return res.status(502).json({
       error:
         errPayload?.message ||
-        'SMS provider failed to send OTP. Please check your mobile number or try again.',
+        'Twilio Verify failed to send OTP. Please check your mobile number or Twilio configuration.',
     });
   }
+
+  const challengeToken = createVerifySessionChallenge(normalized.e164, otpSecret);
 
   return res.status(200).json({
     status: 'otp_sent',

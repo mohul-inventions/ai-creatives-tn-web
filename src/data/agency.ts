@@ -107,22 +107,59 @@ export const processSteps: ProcessStep[] = [
   },
 ];
 
+export interface TeamMemberProfile {
+  id: string;
+  name: string;
+  designation: string;
+  studioName: string;
+  location: string;
+  photoPath: string;
+  bio: string;
+  focusAreas: string[];
+  portfolioUrl?: string;
+  agencyInstagramUrl?: string;
+  /**
+   * Keep personal contact details separate and disabled unless explicitly authorized
+   * for public display.
+   */
+  authorizedPublicEmail?: string;
+}
+
 /**
- * Central editable Founder profile.
- * Update name, role, bio, photoPath, and verified links here.
+ * Central editable Team Leadership data.
+ * Do not add personal phone numbers or unauthorized emails here.
  */
-export const founderProfile = {
-  studioName: 'AI CREATIVES TN',
-  location: 'Tamil\u00A0Nadu, India',
-  founderName: 'C R Mohul Ram',
-  role: 'Founder of AI CREATIVES TN',
-  photoPath: '/founder.jpg',
-  portfolioUrl: 'https://portfolio-eumk.vercel.app/',
-  agencyInstagramUrl: 'https://www.instagram.com/aicr.eativestn/',
-  bio: 'Leading creative direction, brand identity, and modern frontend web experiences at AI CREATIVES TN — helping businesses build a distinct, credible digital presence.',
-  focusAreas: [
-    'Web Design & Frontend Engineering',
-    'Brand Identity & Poster Creatives',
-    'Social Media Visual Systems',
-  ],
-};
+export const teamLeadership: TeamMemberProfile[] = [
+  {
+    id: 'founder-mohul-ram',
+    name: 'C R Mohul Ram',
+    designation: 'Founder – AI CREATIVES TN',
+    studioName: 'AI CREATIVES TN',
+    location: 'Tamil\u00A0Nadu, India',
+    photoPath: '/founder.jpg',
+    portfolioUrl: 'https://portfolio-eumk.vercel.app/',
+    agencyInstagramUrl: 'https://www.instagram.com/aicr.eativestn/',
+    bio: 'Leading creative direction, brand identity, and modern frontend web experiences at AI CREATIVES TN — helping businesses build a distinct, credible digital presence.',
+    focusAreas: [
+      'Creative Direction',
+      'Brand Identity & Posters',
+      'Frontend Web Experiences',
+    ],
+  },
+  {
+    id: 'cto-kannan-c',
+    name: 'Kannan C',
+    designation: 'Chief Technology Officer (CTO)',
+    studioName: 'AI CREATIVES TN',
+    location: 'Tamil\u00A0Nadu, India',
+    photoPath: '/cto.jpg',
+    agencyInstagramUrl: 'https://www.instagram.com/aicr.eativestn/',
+    bio: 'Overseeing technical architecture, web engineering reliability, and digital system execution at AI CREATIVES TN.',
+    focusAreas: [
+      'Technical Architecture',
+      'Web Engineering',
+      'System Reliability',
+    ],
+    authorizedPublicEmail: '',
+  },
+];

@@ -1,10 +1,8 @@
-import { createHmac, randomBytes, randomInt, timingSafeEqual } from 'node:crypto';
+import { createHmac, randomBytes, timingSafeEqual } from 'node:crypto';
 
 interface OtpChallengeClaims {
   jti: string;
   phone: string;
-  otpHash: string;
-  salt: string;
   exp: number;
 }
 
@@ -99,14 +97,6 @@ export function checkOtpSendLimits(
   return { allowed: true };
 }
 
-export function generateSecureOtp(): string {
-  return randomInt(100000, 1000000).toString();
-}
-
-function hashOtp(otp: string, salt: string, secret: string): string {
-  return createHmac('sha256', secret).update(`${salt}:${otp}`).digest('hex');
-}
-
 function signPayload(data: unknown, secret: string): string {
   const encoded = Buffer.from(JSON.stringify(data), 'utf8').toString('base64url');
   const sig = createHmac('sha256', secret).update(encoded).digest('base64url');
@@ -132,26 +122,26 @@ function verifySignedPayload<T>(token: string, secret: string): T | null {
   }
 }
 
-export function createOtpChallenge(phone: string, otp: string, secret: string): string {
-  const salt = randomBytes(16).toString('hex');
+export function createVerifySessionChallenge(phone: string, secret: string): string {
   const claims: OtpChallengeClaims = {
     jti: randomBytes(16).toString('hex'),
     phone,
-    otpHash: hashOtp(otp, salt, secret),
-    salt,
     exp: Date.now() + 5 * 60 * 1000, // 5 minutes
   };
   return signPayload(claims, secret);
 }
 
-export function verifyOtpChallenge(
+export function validateVerifySessionBeforeCheck(
   challengeToken: string,
-  otpInput: string,
   secret: string,
-): { ok: boolean; error?: string; code?: string; proofToken?: string; phone?: string } {
+): { ok: boolean; error?: string; code?: string; claims?: OtpChallengeClaims; attemptsUsed?: number } {
   const claims = verifySignedPayload<OtpChallengeClaims>(challengeToken, secret);
   if (!claims) {
-    return { ok: false, code: 'INVALID_CHALLENGE', error: 'Invalid OTP session. Please request a new OTP.' };
+    return {
+      ok: false,
+      code: 'INVALID_CHALLENGE',
+      error: 'Invalid OTP session. Please request a new OTP.',
+    };
   }
 
   const now = Date.now();
@@ -186,49 +176,41 @@ export function verifyOtpChallenge(
   }
   attemptCountMap.set(claims.jti, attempts);
 
-  const cleanOtp = otpInput.replace(/\D/g, '');
-  if (cleanOtp.length !== 6) {
+  return { ok: true, claims, attemptsUsed: attempts };
+}
+
+export function markChallengeFailure(claims: OtpChallengeClaims, attemptsUsed: number): {
+  code: string;
+  error: string;
+} {
+  const remaining = 5 - attemptsUsed;
+  if (remaining <= 0) {
+    usedChallengeIds.set(claims.jti, claims.exp);
     return {
-      ok: false,
-      code: 'INVALID_OTP',
-      error: `Please enter the 6-digit OTP. (${5 - attempts} attempts remaining)`,
+      code: 'MAX_ATTEMPTS',
+      error: 'Incorrect OTP. Maximum 5 attempts reached — please request a new OTP.',
     };
   }
+  return {
+    code: 'INVALID_OTP',
+    error: `Incorrect OTP. ${remaining} attempt${remaining === 1 ? '' : 's'} remaining.`,
+  };
+}
 
-  const expectedHash = hashOtp(cleanOtp, claims.salt, secret);
-  const a = Buffer.from(expectedHash, 'hex');
-  const b = Buffer.from(claims.otpHash, 'hex');
-  if (a.length !== b.length || !timingSafeEqual(a, b)) {
-    const remaining = 5 - attempts;
-    if (remaining <= 0) {
-      usedChallengeIds.set(claims.jti, claims.exp);
-      return {
-        ok: false,
-        code: 'MAX_ATTEMPTS',
-        error: 'Incorrect OTP. Maximum attempts reached — please request a new OTP.',
-      };
-    }
-    return {
-      ok: false,
-      code: 'INVALID_OTP',
-      error: `Incorrect OTP. ${remaining} attempt${remaining === 1 ? '' : 's'} remaining.`,
-    };
-  }
-
-  // Mark challenge single-use
+export function issueVerificationProof(
+  claims: OtpChallengeClaims,
+  secret: string,
+): string {
+  // Enforce single-use on the OTP session
   usedChallengeIds.set(claims.jti, claims.exp);
 
   const proofClaims: VerificationProofClaims = {
     jti: randomBytes(16).toString('hex'),
     phone: claims.phone,
-    exp: Date.now() + 15 * 60 * 1000, // 15 min to submit verified enquiry
+    exp: Date.now() + 15 * 60 * 1000, // 15 minutes to submit verified enquiry
   };
 
-  return {
-    ok: true,
-    phone: claims.phone,
-    proofToken: signPayload(proofClaims, secret),
-  };
+  return signPayload(proofClaims, secret);
 }
 
 export function consumeVerificationProof(
@@ -238,7 +220,10 @@ export function consumeVerificationProof(
 ): { ok: boolean; error?: string } {
   const claims = verifySignedPayload<VerificationProofClaims>(proofToken, secret);
   if (!claims) {
-    return { ok: false, error: 'Invalid mobile verification proof. Please verify your number again.' };
+    return {
+      ok: false,
+      error: 'Invalid mobile verification proof. Please verify your number again.',
+    };
   }
 
   const now = Date.now();

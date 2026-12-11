@@ -233,7 +233,7 @@ export function Contact({ preselectedService, preselectedNote }: ContactProps) {
         setOtpState({
           status: 'unconfigured',
           message:
-            'Real SMS OTP delivery is not configured on the server yet (missing Twilio & OTP_SECRET environment variables in Vercel). Please connect directly via WhatsApp, Instagram, or Email on the left.',
+            'Real SMS OTP delivery is not configured on the server yet (missing TWILIO_ACCOUNT_SID, TWILIO_AUTH_TOKEN, TWILIO_VERIFY_SERVICE_SID, and OTP_SECRET in Vercel). Please connect directly via WhatsApp, Instagram, or Email on the left.',
         });
         return;
       }
