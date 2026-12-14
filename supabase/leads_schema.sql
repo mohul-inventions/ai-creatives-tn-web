@@ -1,0 +1,25 @@
+-- Run this in your Supabase SQL Editor to enable private Admin Lead Storage.
+-- RLS is enabled with NO public policies so customer data is never publicly readable.
+
+create table if not exists public.leads (
+  id uuid primary key default gen_random_uuid(),
+  name text not null,
+  business_name text not null,
+  email text not null,
+  email_verified boolean not null default false,
+  verified_at timestamptz,
+  service_required text not null,
+  project_description text not null,
+  website_or_instagram text,
+  whatsapp_optional text,
+  lead_status text not null default 'new',
+  spam_score integer not null default 0,
+  spam_risk text not null default 'low',
+  spam_flags text[] not null default '{}',
+  created_at timestamptz not null default now()
+);
+
+alter table public.leads enable row level security;
+
+-- Revoke all access from anon and authenticated roles; only server-side service_role can insert/read.
+revoke all on table public.leads from anon, authenticated;
