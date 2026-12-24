@@ -1,13 +1,20 @@
 import { useEffect, useRef, useState } from 'react';
 import { AnimatePresence, motion, useReducedMotion } from 'framer-motion';
-import { ArrowUpRight, Menu, X } from 'lucide-react';
+import { ArrowUpRight, Menu, Sparkles, X } from 'lucide-react';
 import { siteConfig } from '../config/site';
 
-const navLinks = [
+interface NavLink {
+  label: string;
+  href: string;
+  featured?: boolean;
+}
+
+const navLinks: NavLink[] = [
   { label: 'Home', href: '#home' },
   { label: 'About', href: '#about' },
   { label: 'Services', href: '#services' },
   { label: 'Our Work', href: '#work' },
+  { label: 'Demo Websites', href: '#demo-projects', featured: true },
   { label: 'Pricing', href: '#pricing' },
   { label: 'Contact', href: '#contact' },
 ];
@@ -133,13 +140,32 @@ export function Navbar() {
           <nav className="hidden items-center gap-1 lg:flex" aria-label="Primary Navigation">
             {navLinks.map((link) => {
               const isActive = activeSection === link.href;
+              if (link.featured) {
+                return (
+                  <a
+                    key={link.href}
+                    href={link.href}
+                    onClick={() => handleNavClick(link.href)}
+                    aria-current={isActive ? 'page' : undefined}
+                    className={`relative mx-1 inline-flex items-center gap-1.5 rounded-full border px-3.5 py-1.5 text-sm font-semibold whitespace-nowrap transition-all duration-300 hover:-translate-y-0.5 focus:outline-none focus-visible:ring-2 focus-visible:ring-[#A020F0] xl:px-4 ${
+                      isActive
+                        ? 'border-[#A020F0] bg-gradient-to-r from-[#A020F0]/30 via-[#7200FF]/25 to-[#3B82F6]/25 text-white'
+                        : 'border-[#A020F0]/45 bg-gradient-to-r from-[#A020F0]/15 via-[#7200FF]/15 to-[#3B82F6]/15 text-[#E9D5FF] hover:border-[#A020F0]/80 hover:text-white'
+                    }`}
+                  >
+                    <Sparkles className="h-3.5 w-3.5 text-[#D8B4FE]" aria-hidden="true" />
+                    <span>{link.label}</span>
+                  </a>
+                );
+              }
+
               return (
                 <a
                   key={link.href}
                   href={link.href}
                   onClick={() => handleNavClick(link.href)}
                   aria-current={isActive ? 'page' : undefined}
-                  className={`relative rounded-full px-4 py-2 text-sm font-medium transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-[#A020F0] ${
+                  className={`relative rounded-full px-3 py-2 text-sm font-medium whitespace-nowrap transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-[#A020F0] xl:px-4 ${
                     isActive ? 'text-white' : 'text-[#A1A1AA] hover:text-white'
                   }`}
                 >
@@ -223,12 +249,19 @@ export function Navbar() {
                     animate={{ opacity: 1, x: 0 }}
                     transition={{ delay: idx * 0.04 }}
                     className={`flex items-center justify-between rounded-2xl border px-5 py-4 text-lg font-semibold transition-all focus:outline-none focus-visible:ring-2 focus-visible:ring-[#A020F0] ${
-                      isActive
-                        ? 'border-[#A020F0]/60 bg-[#A020F0]/15 text-white'
-                        : 'border-white/10 bg-white/[0.03] text-[#A1A1AA] hover:border-white/20 hover:text-white'
+                      link.featured
+                        ? 'border-[#A020F0]/55 bg-gradient-to-r from-[#A020F0]/20 via-[#7200FF]/15 to-[#3B82F6]/15 text-white'
+                        : isActive
+                          ? 'border-[#A020F0]/60 bg-[#A020F0]/15 text-white'
+                          : 'border-white/10 bg-white/[0.03] text-[#A1A1AA] hover:border-white/20 hover:text-white'
                     }`}
                   >
-                    <span>{link.label}</span>
+                    <span className="inline-flex items-center gap-2">
+                      {link.featured && (
+                        <Sparkles className="h-4 w-4 text-[#D8B4FE]" aria-hidden="true" />
+                      )}
+                      <span>{link.label}</span>
+                    </span>
                     <ArrowUpRight className="h-4 w-4 text-[#A020F0]" aria-hidden="true" />
                   </motion.a>
                 );

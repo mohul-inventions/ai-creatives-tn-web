@@ -15,7 +15,7 @@ export function DemoProjects() {
       : demoProjects.filter((d) => d.group === activeGroup);
 
   return (
-    <section id="demo-projects" className="relative py-20 sm:py-28">
+    <section id="demo-projects" className="relative scroll-mt-24 py-20 sm:py-28">
       <div className="pointer-events-none absolute inset-x-0 top-0 h-px bg-gradient-to-r from-transparent via-[#A020F0]/40 to-transparent" />
 
       <div className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8">
