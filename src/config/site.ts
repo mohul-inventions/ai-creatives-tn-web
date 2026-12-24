@@ -1,6 +1,6 @@
 /**
  * Central site configuration for AI CREATIVES TN.
- * Update contact channels, WhatsApp number, and Web3Forms configuration here.
+ * Update contact channels, official WhatsApp Channel, and Web3Forms configuration here.
  */
 export const siteConfig = {
   brandName: 'AI CREATIVES TN',
@@ -18,13 +18,11 @@ export const siteConfig = {
   },
 
   /**
-   * Business WhatsApp number in international format without '+' or spaces.
+   * Official AI CREATIVES TN WhatsApp Channel (broadcast updates & showcase).
    */
   whatsapp: {
-    phoneNumber: '916381761164',
-    displayNumber: '+91 6381761164',
-    defaultMessage:
-      'Hello AI CREATIVES TN! I would like to discuss a creative project for my brand.',
+    channelUrl: 'https://whatsapp.com/channel/0029VbEAqM8BadmRaxrPIE2P',
+    channelLabel: 'Official WhatsApp Channel',
   },
 
   /**
@@ -39,10 +37,3 @@ export const siteConfig = {
       'd3b27e47-66e0-4842-9ba0-ab53d6dad2ac',
   },
 } as const;
-
-export function getWhatsAppUrl(customMessage?: string): string | null {
-  const digits = siteConfig.whatsapp.phoneNumber.replace(/\D/g, '');
-  if (!digits) return null;
-  const text = encodeURIComponent(customMessage ?? siteConfig.whatsapp.defaultMessage);
-  return `https://wa.me/${digits}?text=${text}`;
-}

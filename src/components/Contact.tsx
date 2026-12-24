@@ -12,7 +12,7 @@ import {
   Send,
   ShieldCheck,
 } from 'lucide-react';
-import { getWhatsAppUrl, siteConfig } from '../config/site';
+import { siteConfig } from '../config/site';
 import { servicesData } from '../data/services';
 import { InstagramIcon, TelegramIcon } from './BrandIcons';
 import { Reveal, SectionHeading } from './MotionPrimitives';
@@ -233,8 +233,6 @@ export function Contact({ preselectedService, preselectedNote }: ContactProps) {
     return () => window.clearInterval(timer);
   }, [expiryCountdown]);
 
-  const whatsappUrl = getWhatsAppUrl();
-
   const validateEmailField = (rawEmail: string): string | undefined => {
     const cleanEmail = sanitizeInput(rawEmail, 150).toLowerCase();
     const syntaxRegex = /^[a-z0-9.!#$%&'*+/=?^_`{|}~-]+@[a-z0-9-]+(?:\.[a-z0-9-]+)+$/i;
@@ -348,7 +346,7 @@ export function Contact({ preselectedService, preselectedNote }: ContactProps) {
         setOtpState({
           status: 'unconfigured',
           message:
-            'Real Email OTP delivery is not configured on the server yet (missing RESEND_API_KEY and OTP_SECRET in Vercel Environment Variables). Please connect directly via WhatsApp, Instagram, or Email on the left.',
+            'Real Email OTP delivery is not configured on the server yet (missing RESEND_API_KEY and OTP_SECRET in Vercel Environment Variables). Please connect directly via Instagram, Email, or Telegram on the left.',
         });
         return;
       }
@@ -563,7 +561,7 @@ export function Contact({ preselectedService, preselectedNote }: ContactProps) {
       setSubmitState({
         status: 'error',
         message:
-          'Network error while submitting your verified enquiry. Please try again or reach us on WhatsApp.',
+          'Network error while submitting your verified enquiry. Please try again or reach us via Email or Instagram.',
       });
     }
   };
@@ -615,29 +613,27 @@ export function Contact({ preselectedService, preselectedNote }: ContactProps) {
                   </span>
                 </a>
 
-                {whatsappUrl && (
-                  <a
-                    href={whatsappUrl}
-                    target="_blank"
-                    rel="noopener noreferrer"
-                    className="group flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-emerald-500/35 bg-emerald-500/10 p-4 transition-all hover:border-emerald-400 focus:outline-none focus-visible:ring-2 focus-visible:ring-emerald-400"
-                  >
-                    <div className="flex min-w-0 items-center gap-3.5">
-                      <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-emerald-500/20 text-emerald-300">
-                        <MessageCircle className="h-5 w-5" aria-hidden="true" />
-                      </div>
-                      <div className="min-w-0">
-                        <p className="text-sm font-bold text-white">WhatsApp</p>
-                        <p className="truncate text-xs text-emerald-200/80">
-                          {siteConfig.whatsapp.displayNumber}
-                        </p>
-                      </div>
+                <a
+                  href={siteConfig.whatsapp.channelUrl}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="group flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-emerald-500/35 bg-emerald-500/10 p-4 transition-all hover:border-emerald-400 focus:outline-none focus-visible:ring-2 focus-visible:ring-emerald-400"
+                >
+                  <div className="flex min-w-0 items-center gap-3.5">
+                    <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-emerald-500/20 text-emerald-300">
+                      <MessageCircle className="h-5 w-5" aria-hidden="true" />
                     </div>
-                    <span className="shrink-0 rounded-full border border-emerald-400/30 px-3 py-1 text-xs font-medium text-emerald-200 transition-colors group-hover:bg-emerald-500/20">
-                      Chat Now
-                    </span>
-                  </a>
-                )}
+                    <div className="min-w-0">
+                      <p className="text-sm font-bold text-white">WhatsApp Channel</p>
+                      <p className="truncate text-xs text-emerald-200/80">
+                        Follow AI CREATIVES TN updates
+                      </p>
+                    </div>
+                  </div>
+                  <span className="shrink-0 rounded-full border border-emerald-400/30 px-3 py-1 text-xs font-medium text-emerald-200 transition-colors group-hover:bg-emerald-500/20">
+                    Join Channel
+                  </span>
+                </a>
 
                 <a
                   href={`mailto:${siteConfig.contact.email}`}

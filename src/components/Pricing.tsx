@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { motion, useReducedMotion } from 'framer-motion';
 import { ArrowRight, Check, Clock, MessageCircle, RefreshCw } from 'lucide-react';
-import { getWhatsAppUrl } from '../config/site';
+import { siteConfig } from '../config/site';
 import { posterPackages, websitePackages, type PricingTier } from '../data/pricing';
 import { Reveal, SectionHeading } from './MotionPrimitives';
 
@@ -71,10 +71,6 @@ export function Pricing({ onSelectPackage }: PricingProps) {
         {/* Pricing Cards */}
         <div className="mt-12 grid gap-8 lg:grid-cols-3">
           {tiers.map((tier, idx) => {
-            const whatsappUrl = getWhatsAppUrl(
-              `Hello AI CREATIVES TN! I am interested in the ${tier.name} package (${tier.price}).`,
-            );
-
             return (
               <motion.div
                 key={tier.id}
@@ -143,17 +139,15 @@ export function Pricing({ onSelectPackage }: PricingProps) {
                     <ArrowRight className="h-4 w-4" aria-hidden="true" />
                   </button>
 
-                  {whatsappUrl && (
-                    <a
-                      href={whatsappUrl}
-                      target="_blank"
-                      rel="noopener noreferrer"
-                      className="flex w-full items-center justify-center gap-2 rounded-full border border-emerald-500/35 bg-emerald-500/10 px-6 py-2.5 text-xs font-semibold text-emerald-200 transition-colors hover:border-emerald-400 hover:bg-emerald-500/20 focus:outline-none focus-visible:ring-2 focus-visible:ring-emerald-400"
-                    >
-                      <MessageCircle className="h-3.5 w-3.5" aria-hidden="true" />
-                      <span>Enquire on WhatsApp</span>
-                    </a>
-                  )}
+                  <a
+                    href={siteConfig.whatsapp.channelUrl}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="flex w-full items-center justify-center gap-2 rounded-full border border-emerald-500/35 bg-emerald-500/10 px-6 py-2.5 text-xs font-semibold text-emerald-200 transition-colors hover:border-emerald-400 hover:bg-emerald-500/20 focus:outline-none focus-visible:ring-2 focus-visible:ring-emerald-400"
+                  >
+                    <MessageCircle className="h-3.5 w-3.5" aria-hidden="true" />
+                    <span>Join Our WhatsApp Channel</span>
+                  </a>
                 </div>
               </motion.div>
             );

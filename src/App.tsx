@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { MotionConfig } from 'framer-motion';
 import { About } from './components/About';
 import { Contact } from './components/Contact';
+import { DemoProjects } from './components/DemoProjects';
 import { Footer } from './components/Footer';
 import { Hero } from './components/Hero';
 import { Navbar } from './components/Navbar';
@@ -48,6 +49,7 @@ export function App() {
           <About />
           <Services onSelectService={handleSelectService} />
           <Portfolio onRequestSimilar={handleRequestSimilarConcept} />
+          <DemoProjects />
           <WhyChooseUs />
           <Process />
           <Pricing onSelectPackage={handleSelectPackage} />

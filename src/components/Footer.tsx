@@ -1,4 +1,4 @@
-import { Mail, MapPin } from 'lucide-react';
+import { Mail, MapPin, MessageCircle } from 'lucide-react';
 import { siteConfig } from '../config/site';
 import { InstagramIcon, TelegramIcon } from './BrandIcons';
 
@@ -68,6 +68,16 @@ export function Footer() {
             >
               <InstagramIcon className="h-4 w-4" />
               <span>{siteConfig.social.instagramHandle}</span>
+            </a>
+
+            <a
+              href={siteConfig.whatsapp.channelUrl}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="inline-flex w-fit items-center gap-2 rounded-full border border-emerald-500/35 bg-emerald-500/10 px-4 py-2 text-xs font-semibold text-emerald-200 transition-colors hover:border-emerald-400 hover:bg-emerald-500/20 focus:outline-none focus-visible:ring-2 focus-visible:ring-emerald-400"
+            >
+              <MessageCircle className="h-4 w-4" aria-hidden="true" />
+              <span>WhatsApp Channel</span>
             </a>
 
             <a
