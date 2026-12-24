@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import { AnimatePresence, motion, useReducedMotion } from 'framer-motion';
 import { ArrowUpRight, Menu, Sparkles, X } from 'lucide-react';
 import { siteConfig } from '../config/site';
+import { ThemeToggle } from './ThemeToggle';
 
 interface NavLink {
   label: string;
@@ -186,8 +187,10 @@ export function Navbar() {
             })}
           </nav>
 
-          {/* Desktop CTA + Mobile Menu Toggle */}
-          <div className="flex shrink-0 items-center gap-3">
+          {/* Theme Toggle + Desktop CTA + Mobile Menu Toggle */}
+          <div className="flex shrink-0 items-center gap-2.5 sm:gap-3">
+            <ThemeToggle />
+
             <a
               href="#contact"
               className="hidden sm:inline-flex items-center gap-1.5 rounded-full bg-gradient-to-r from-[#A020F0] to-[#7200FF] px-5 py-2.5 text-sm font-semibold text-white shadow-[0_0_24px_rgba(160,32,240,0.45)] transition-all duration-300 hover:scale-[1.03] hover:shadow-[0_0_32px_rgba(160,32,240,0.75)] focus:outline-none focus-visible:ring-2 focus-visible:ring-[#A020F0]"
@@ -269,6 +272,13 @@ export function Navbar() {
             </nav>
 
             <div className="mt-8 space-y-4 border-t border-white/10 pt-6">
+              <div className="flex items-center justify-between gap-3">
+                <span className="text-xs font-semibold tracking-wider text-[#A1A1AA] uppercase">
+                  Appearance
+                </span>
+                <ThemeToggle showLabel />
+              </div>
+
               <a
                 href="#contact"
                 onClick={() => handleNavClick('#contact')}
