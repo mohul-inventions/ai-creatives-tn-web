@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { MotionConfig } from 'framer-motion';
 import { About } from './components/About';
+import { AdminVerify } from './components/AdminVerify';
 import { Contact } from './components/Contact';
 import { DemoProjects } from './components/DemoProjects';
 import { Footer } from './components/Footer';
@@ -16,6 +17,14 @@ import type { PricingTier } from './data/pricing';
 export function App() {
   const [selectedService, setSelectedService] = useState<string | undefined>(undefined);
   const [selectedNote, setSelectedNote] = useState<string | undefined>(undefined);
+
+  const isAdminVerifyRoute =
+    typeof window !== 'undefined' &&
+    new URLSearchParams(window.location.search).get('admin') === 'verify';
+
+  if (isAdminVerifyRoute) {
+    return <AdminVerify />;
+  }
 
   const handleSelectService = (serviceTitle: string) => {
     setSelectedService(serviceTitle);

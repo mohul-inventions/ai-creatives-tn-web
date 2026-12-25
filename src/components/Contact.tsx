@@ -1,14 +1,13 @@
 import { useEffect, useRef, useState, type FormEvent } from 'react';
 import {
   AlertCircle,
-  CheckCircle2,
   Clock,
+  ExternalLink,
   Globe,
-  KeyRound,
   Mail,
   MapPin,
   MessageCircle,
-  RefreshCw,
+  Phone,
   Send,
   ShieldCheck,
 } from 'lucide-react';
@@ -44,6 +43,8 @@ interface FormValues {
   name: string;
   businessName: string;
   email: string;
+  countryCode: string;
+  mobileNumber: string;
   service: string;
   websiteOrInstagram: string;
   description: string;
@@ -51,20 +52,25 @@ interface FormValues {
 
 type FormErrors = Partial<Record<keyof FormValues, string>>;
 
-type OtpState =
-  | { status: 'idle' }
-  | { status: 'sending' }
-  | { status: 'sent'; message: string }
-  | { status: 'verifying' }
-  | { status: 'verified'; verifiedEmail: string }
-  | { status: 'error'; message: string; expired?: boolean }
-  | { status: 'unconfigured'; message: string };
-
 type SubmitState =
   | { status: 'idle' }
   | { status: 'submitting' }
-  | { status: 'success'; message: string }
+  | {
+      status: 'pending_whatsapp';
+      verificationCode: string;
+      whatsappUrl: string;
+      message: string;
+    }
   | { status: 'error'; message: string };
+
+const COUNTRY_CODES = [
+  { code: '+91', label: 'IN (+91)' },
+  { code: '+1', label: 'US/CA (+1)' },
+  { code: '+44', label: 'UK (+44)' },
+  { code: '+971', label: 'UAE (+971)' },
+  { code: '+65', label: 'SG (+65)' },
+  { code: '+61', label: 'AU (+61)' },
+];
 
 const DISPOSABLE_DOMAINS = new Set([
   '10minutemail.com',
@@ -134,28 +140,23 @@ export function Contact({ preselectedService, preselectedNote }: ContactProps) {
     name: '',
     businessName: '',
     email: '',
+    countryCode: '+91',
+    mobileNumber: '',
     service: preselectedService || servicesData[0].title,
     websiteOrInstagram: '',
     description: preselectedNote || '',
   });
   const [botcheck, setBotcheck] = useState('');
   const [errors, setErrors] = useState<FormErrors>({});
-
-  // Email OTP state
-  const [otpInput, setOtpInput] = useState('');
-  const [challengeToken, setChallengeToken] = useState('');
-  const [verificationProof, setVerificationProof] = useState('');
-  const [resendCooldown, setResendCooldown] = useState(0);
   const [expiryCountdown, setExpiryCountdown] = useState(0);
-  const [otpState, setOtpState] = useState<OtpState>({ status: 'idle' });
+  const [submitState, setSubmitState] = useState<SubmitState>({ status: 'idle' });
 
   // Cloudflare Turnstile CAPTCHA state
-  const turnstileSiteKey = (import.meta.env.VITE_TURNSTILE_SITE_KEY as string | undefined)?.trim() || '';
+  const turnstileSiteKey =
+    (import.meta.env.VITE_TURNSTILE_SITE_KEY as string | undefined)?.trim() || '';
   const [turnstileToken, setTurnstileToken] = useState('');
   const turnstileContainerRef = useRef<HTMLDivElement | null>(null);
   const turnstileWidgetIdRef = useRef<string | null>(null);
-
-  const [submitState, setSubmitState] = useState<SubmitState>({ status: 'idle' });
 
   const formLoadedAtRef = useRef<number>(Date.now());
   const lastSubmitAtRef = useRef<number>(0);
@@ -171,7 +172,6 @@ export function Contact({ preselectedService, preselectedNote }: ContactProps) {
     }
   }, [preselectedService, preselectedNote]);
 
-  // Load Cloudflare Turnstile when VITE_TURNSTILE_SITE_KEY is configured
   useEffect(() => {
     if (!turnstileSiteKey || !turnstileContainerRef.current) return;
 
@@ -201,55 +201,21 @@ export function Contact({ preselectedService, preselectedNote }: ContactProps) {
     document.head.appendChild(script);
   }, [turnstileSiteKey]);
 
-  // 60-second resend cooldown timer
-  useEffect(() => {
-    if (resendCooldown <= 0) return;
-    const timer = window.setInterval(() => {
-      setResendCooldown((prev) => (prev > 0 ? prev - 1 : 0));
-    }, 1000);
-    return () => window.clearInterval(timer);
-  }, [resendCooldown]);
-
-  // 5-minute OTP expiry countdown timer
+  // 10-minute verification token countdown
   useEffect(() => {
     if (expiryCountdown <= 0) return;
     const timer = window.setInterval(() => {
-      setExpiryCountdown((prev) => {
-        if (prev <= 1) {
-          setOtpState((curr) =>
-            curr.status === 'sent'
-              ? {
-                  status: 'error',
-                  expired: true,
-                  message: 'Your 5-minute OTP has expired. Please click Resend OTP.',
-                }
-              : curr,
-          );
-          return 0;
-        }
-        return prev - 1;
-      });
+      setExpiryCountdown((prev) => (prev > 0 ? prev - 1 : 0));
     }, 1000);
     return () => window.clearInterval(timer);
   }, [expiryCountdown]);
-
-  const validateEmailField = (rawEmail: string): string | undefined => {
-    const cleanEmail = sanitizeInput(rawEmail, 150).toLowerCase();
-    const syntaxRegex = /^[a-z0-9.!#$%&'*+/=?^_`{|}~-]+@[a-z0-9-]+(?:\.[a-z0-9-]+)+$/i;
-    if (!syntaxRegex.test(cleanEmail)) {
-      return 'Please enter a valid email address.';
-    }
-    const domain = cleanEmail.split('@')[1] ?? '';
-    if (DISPOSABLE_DOMAINS.has(domain)) {
-      return 'Temporary or disposable email addresses are not accepted. Please use a real personal or business email.';
-    }
-    return undefined;
-  };
 
   const validateAllFields = (data: FormValues): FormErrors => {
     const next: FormErrors = {};
     const cleanName = sanitizeInput(data.name, 80);
     const cleanBiz = sanitizeInput(data.businessName, 100);
+    const cleanEmail = sanitizeInput(data.email, 150).toLowerCase();
+    const digits = data.mobileNumber.replace(/\D/g, '');
     const cleanDesc = sanitizeInput(data.description, 2500);
     const cleanUrl = sanitizeInput(data.websiteOrInstagram, 200);
 
@@ -260,9 +226,23 @@ export function Contact({ preselectedService, preselectedNote }: ContactProps) {
       next.businessName = 'Please enter your business or brand name (at least 2 characters).';
     }
 
-    const emailErr = validateEmailField(data.email);
-    if (emailErr) {
-      next.email = emailErr;
+    const syntaxRegex = /^[a-z0-9.!#$%&'*+/=?^_`{|}~-]+@[a-z0-9-]+(?:\.[a-z0-9-]+)+$/i;
+    if (!syntaxRegex.test(cleanEmail)) {
+      next.email = 'Please enter a valid email address.';
+    } else {
+      const domain = cleanEmail.split('@')[1] ?? '';
+      if (DISPOSABLE_DOMAINS.has(domain)) {
+        next.email =
+          'Temporary or disposable email addresses are not accepted. Please use a real personal or business email.';
+      }
+    }
+
+    if (data.countryCode === '+91') {
+      if (!/^[6-9]\d{9}$/.test(digits)) {
+        next.mobileNumber = 'Enter a valid 10-digit Indian mobile number (starting with 6–9).';
+      }
+    } else if (digits.length < 7 || digits.length > 14) {
+      next.mobileNumber = 'Enter a valid mobile number (7–14 digits).';
     }
 
     if (!data.service.trim()) {
@@ -287,159 +267,6 @@ export function Contact({ preselectedService, preselectedNote }: ContactProps) {
     }
 
     return next;
-  };
-
-  const handleEmailChange = (nextEmail: string) => {
-    setValues((prev) => ({ ...prev, email: nextEmail }));
-    // Reset OTP verification whenever email changes
-    if (challengeToken || verificationProof || otpState.status !== 'idle') {
-      setChallengeToken('');
-      setVerificationProof('');
-      setOtpInput('');
-      setExpiryCountdown(0);
-      setOtpState({ status: 'idle' });
-    }
-  };
-
-  const handleSendOtp = async () => {
-    const emailErr = validateEmailField(values.email);
-    if (emailErr) {
-      setErrors((prev) => ({ ...prev, email: emailErr }));
-      setOtpState({ status: 'error', message: emailErr });
-      return;
-    }
-
-    if (turnstileSiteKey && !turnstileToken) {
-      setOtpState({
-        status: 'error',
-        message: 'Please complete the security CAPTCHA check before requesting an OTP.',
-      });
-      return;
-    }
-
-    setErrors((prev) => ({ ...prev, email: undefined }));
-    setOtpState({ status: 'sending' });
-
-    try {
-      const res = await fetch('/api/otp-send', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json', Accept: 'application/json' },
-        body: JSON.stringify({
-          email: sanitizeInput(values.email, 150).toLowerCase(),
-          turnstileToken,
-        }),
-      });
-
-      const data = (await res.json().catch(() => null)) as
-        | {
-            status?: string;
-            challengeToken?: string;
-            email?: string;
-            expiresInSeconds?: number;
-            resendCooldownSeconds?: number;
-            retryAfterSec?: number;
-            error?: string;
-          }
-        | null;
-
-      if (res.status === 404 || res.status === 501 || data?.status === 'email_otp_unconfigured') {
-        setOtpState({
-          status: 'unconfigured',
-          message:
-            'Real Email OTP delivery is not configured on the server yet (missing RESEND_API_KEY and OTP_SECRET in Vercel Environment Variables). Please connect directly via Instagram, Email, or Telegram on the left.',
-        });
-        return;
-      }
-
-      if (!res.ok || !data?.challengeToken) {
-        if (data?.retryAfterSec) {
-          setResendCooldown(data.retryAfterSec);
-        }
-        setOtpState({
-          status: 'error',
-          message: data?.error || 'Could not send Email OTP. Please check your email and try again.',
-        });
-        return;
-      }
-
-      setChallengeToken(data.challengeToken);
-      setVerificationProof('');
-      setOtpInput('');
-      setExpiryCountdown(data.expiresInSeconds ?? 300);
-      setResendCooldown(data.resendCooldownSeconds ?? 60);
-      setOtpState({
-        status: 'sent',
-        message: `A 6-digit OTP has been sent to ${data.email}. Check your inbox (and spam folder).`,
-      });
-    } catch {
-      setOtpState({
-        status: 'unconfigured',
-        message:
-          'Email OTP endpoint is unreachable in local static preview. Deploy on Vercel with RESEND_API_KEY and OTP_SECRET configured to send real Email OTPs.',
-      });
-    }
-  };
-
-  const handleVerifyOtp = async () => {
-    const cleanOtp = otpInput.replace(/\D/g, '');
-    if (cleanOtp.length !== 6) {
-      setOtpState({
-        status: 'error',
-        message: 'Please enter the 6-digit OTP sent to your email address.',
-      });
-      return;
-    }
-
-    if (!challengeToken) {
-      setOtpState({
-        status: 'error',
-        message: 'No active OTP session. Please click Send OTP first.',
-      });
-      return;
-    }
-
-    setOtpState({ status: 'verifying' });
-    try {
-      const res = await fetch('/api/otp-verify', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json', Accept: 'application/json' },
-        body: JSON.stringify({
-          challengeToken,
-          otp: cleanOtp,
-        }),
-      });
-
-      const data = (await res.json().catch(() => null)) as
-        | {
-            verified?: boolean;
-            verificationProof?: string;
-            email?: string;
-            code?: string;
-            error?: string;
-          }
-        | null;
-
-      if (!res.ok || !data?.verified || !data.verificationProof) {
-        setOtpState({
-          status: 'error',
-          expired: data?.code === 'OTP_EXPIRED',
-          message: data?.error || 'Invalid OTP. Please check the code and try again.',
-        });
-        return;
-      }
-
-      setVerificationProof(data.verificationProof);
-      setExpiryCountdown(0);
-      setOtpState({
-        status: 'verified',
-        verifiedEmail: data.email || sanitizeInput(values.email, 150).toLowerCase(),
-      });
-    } catch {
-      setOtpState({
-        status: 'error',
-        message: 'Could not verify OTP right now. Please try again.',
-      });
-    }
   };
 
   const handleSubmit = async (e: FormEvent<HTMLFormElement>) => {
@@ -467,6 +294,14 @@ export function Contact({ preselectedService, preselectedNote }: ContactProps) {
       return;
     }
 
+    if (turnstileSiteKey && !turnstileToken) {
+      setSubmitState({
+        status: 'error',
+        message: 'Please complete the security CAPTCHA check before submitting.',
+      });
+      return;
+    }
+
     const validationErrors = validateAllFields(values);
     setErrors(validationErrors);
 
@@ -478,33 +313,26 @@ export function Contact({ preselectedService, preselectedNote }: ContactProps) {
       return;
     }
 
-    if (!verificationProof) {
-      setSubmitState({
-        status: 'error',
-        message: 'Please verify your email via OTP before submitting your project brief.',
-      });
-      return;
-    }
-
     const cleanPayload = {
       name: sanitizeInput(values.name, 80),
       businessName: sanitizeInput(values.businessName, 100),
       email: sanitizeInput(values.email, 150).toLowerCase(),
+      countryCode: values.countryCode,
+      mobileNumber: values.mobileNumber.replace(/\D/g, ''),
       service: sanitizeInput(values.service, 100),
       websiteOrInstagram: sanitizeInput(values.websiteOrInstagram, 200),
       description: sanitizeInput(values.description, 2500),
-      verificationProof,
       turnstileToken,
       botcheck,
       formLoadedAt: formLoadedAtRef.current,
     };
 
-    const fingerprint = `${cleanPayload.email}|${cleanPayload.service}|${cleanPayload.description}`;
+    const fingerprint = `${cleanPayload.email}|${cleanPayload.mobileNumber}|${cleanPayload.service}|${cleanPayload.description}`;
     if (lastFingerprintRef.current === fingerprint) {
       setSubmitState({
         status: 'error',
         message:
-          'You already submitted this exact enquiry. Please update your message if you need to add details.',
+          'You already generated a verification code for this exact enquiry. Please send the message on WhatsApp or update your details.',
       });
       return;
     }
@@ -512,26 +340,36 @@ export function Contact({ preselectedService, preselectedNote }: ContactProps) {
     setSubmitState({ status: 'submitting' });
 
     try {
-      const apiRes = await fetch('/api/contact', {
+      const apiRes = await fetch('/api/whatsapp-enquiry-init', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json', Accept: 'application/json' },
         body: JSON.stringify(cleanPayload),
       });
 
       const apiData = (await apiRes.json().catch(() => null)) as
-        | { status?: string; message?: string; error?: string }
+        | {
+            status?: string;
+            verificationCode?: string;
+            expiresInSeconds?: number;
+            whatsappUrl?: string;
+            message?: string;
+            error?: string;
+          }
         | null;
 
-      if (!apiRes.ok) {
+      if (!apiRes.ok || !apiData?.verificationCode || !apiData?.whatsappUrl) {
         setSubmitState({
           status: 'error',
-          message: apiData?.error || 'Could not submit your verified enquiry. Please try again.',
+          message:
+            apiData?.error ||
+            'Could not initiate WhatsApp verification right now. Please deploy on Vercel or connect via our direct channels on the left.',
         });
         return;
       }
 
       lastSubmitAtRef.current = Date.now();
       lastFingerprintRef.current = fingerprint;
+      setExpiryCountdown(apiData.expiresInSeconds ?? 600);
 
       if (window.turnstile && turnstileWidgetIdRef.current) {
         window.turnstile.reset(turnstileWidgetIdRef.current);
@@ -539,34 +377,22 @@ export function Contact({ preselectedService, preselectedNote }: ContactProps) {
       }
 
       setSubmitState({
-        status: 'success',
+        status: 'pending_whatsapp',
+        verificationCode: apiData.verificationCode,
+        whatsappUrl: apiData.whatsappUrl,
         message:
-          apiData?.message ||
-          'Email verified and project brief delivered to AI CREATIVES TN!',
+          apiData.message ||
+          'Enquiry saved as PENDING. Send the pre-filled message via WhatsApp within 10 minutes so we can manually confirm your number.',
       });
-      setValues({
-        name: '',
-        businessName: '',
-        email: '',
-        service: servicesData[0].title,
-        websiteOrInstagram: '',
-        description: '',
-      });
-      setOtpInput('');
-      setChallengeToken('');
-      setVerificationProof('');
-      setExpiryCountdown(0);
-      setOtpState({ status: 'idle' });
     } catch {
       setSubmitState({
         status: 'error',
         message:
-          'Network error while submitting your verified enquiry. Please try again or reach us via Email or Instagram.',
+          'Verification API is unreachable in local Vite dev (deploy on Vercel to run /api/whatsapp-enquiry-init). You can still reach us via the channels on the left.',
       });
     }
   };
 
-  const isEmailVerified = otpState.status === 'verified' && Boolean(verificationProof);
   const meaningfulChars = sanitizeInput(values.description, 2500).replace(/[^a-zA-Z0-9\s]/g, '').trim().length;
 
   return (
@@ -586,8 +412,7 @@ export function Contact({ preselectedService, preselectedNote }: ContactProps) {
             <div className="rounded-3xl border border-white/10 bg-[#0b0b10] p-6 sm:p-7">
               <h3 className="text-2xl font-bold text-white">Connect Directly</h3>
               <p className="mt-2 text-sm leading-relaxed text-[#A1A1AA]">
-                Prefer a quick conversation? Reach us on Instagram, WhatsApp, Email, or
-                Telegram to share your ideas directly.
+                Follow our official updates or reach us through Instagram, Email, or Telegram.
               </p>
 
               <div className="mt-6 space-y-4">
@@ -751,6 +576,33 @@ export function Contact({ preselectedService, preselectedNote }: ContactProps) {
                   )}
                 </div>
 
+                {/* Email */}
+                <div>
+                  <label
+                    htmlFor="contact-email"
+                    className="block text-xs font-semibold tracking-wider text-[#D4D4D8] uppercase"
+                  >
+                    Email <span className="text-[#A020F0]">*</span>
+                  </label>
+                  <div className="relative mt-2">
+                    <Mail
+                      className="pointer-events-none absolute top-1/2 left-3.5 h-4 w-4 -translate-y-1/2 text-[#A1A1AA]"
+                      aria-hidden="true"
+                    />
+                    <input
+                      id="contact-email"
+                      type="email"
+                      maxLength={150}
+                      value={values.email}
+                      onChange={(e) => setValues({ ...values, email: e.target.value })}
+                      placeholder="you@yourcompany.com"
+                      aria-invalid={Boolean(errors.email)}
+                      className="w-full rounded-xl border border-white/10 bg-[#050508] py-3 pr-4 pl-10 text-sm text-white placeholder-[#A1A1AA]/50 transition-colors focus:border-[#A020F0] focus:outline-none"
+                    />
+                  </div>
+                  {errors.email && <p className="mt-1.5 text-xs text-rose-400">{errors.email}</p>}
+                </div>
+
                 {/* Service Required */}
                 <div>
                   <label
@@ -772,14 +624,59 @@ export function Contact({ preselectedService, preselectedNote }: ContactProps) {
                     ))}
                   </select>
                 </div>
+              </div>
 
-                {/* Optional Website / Instagram URL */}
+              {/* Mobile Number (WhatsApp Verification Required) & Optional Website/Instagram */}
+              <div className="mt-5 grid gap-5 sm:grid-cols-2">
+                <div>
+                  <label
+                    htmlFor="contact-mobile"
+                    className="block text-xs font-semibold tracking-wider text-[#D4D4D8] uppercase"
+                  >
+                    WhatsApp Mobile Number <span className="text-[#A020F0]">*</span>
+                  </label>
+                  <div className="mt-2 flex gap-2">
+                    <select
+                      aria-label="Country code"
+                      value={values.countryCode}
+                      onChange={(e) => setValues({ ...values, countryCode: e.target.value })}
+                      className="w-[110px] shrink-0 rounded-xl border border-white/10 bg-[#050508] px-2.5 py-3 text-sm text-white transition-colors focus:border-[#A020F0] focus:outline-none"
+                    >
+                      {COUNTRY_CODES.map((c) => (
+                        <option key={c.code} value={c.code} className="bg-[#0b0b10] text-white">
+                          {c.label}
+                        </option>
+                      ))}
+                    </select>
+                    <div className="relative flex-1">
+                      <Phone
+                        className="pointer-events-none absolute top-1/2 left-3.5 h-4 w-4 -translate-y-1/2 text-[#A1A1AA]"
+                        aria-hidden="true"
+                      />
+                      <input
+                        id="contact-mobile"
+                        type="tel"
+                        inputMode="numeric"
+                        maxLength={15}
+                        value={values.mobileNumber}
+                        onChange={(e) => setValues({ ...values, mobileNumber: e.target.value })}
+                        placeholder={values.countryCode === '+91' ? '10-digit number' : 'Mobile number'}
+                        aria-invalid={Boolean(errors.mobileNumber)}
+                        className="w-full rounded-xl border border-white/10 bg-[#050508] py-3 pr-3 pl-10 text-sm text-white placeholder-[#A1A1AA]/50 transition-colors focus:border-[#A020F0] focus:outline-none"
+                      />
+                    </div>
+                  </div>
+                  {errors.mobileNumber && (
+                    <p className="mt-1.5 text-xs text-rose-400">{errors.mobileNumber}</p>
+                  )}
+                </div>
+
                 <div>
                   <label
                     htmlFor="contact-website"
                     className="block text-xs font-semibold tracking-wider text-[#D4D4D8] uppercase"
                   >
-                    Website / Instagram URL <span className="text-[#A1A1AA]">(Optional)</span>
+                    Website / Instagram <span className="text-[#A1A1AA]">(Optional)</span>
                   </label>
                   <div className="relative mt-2">
                     <Globe
@@ -804,141 +701,6 @@ export function Contact({ preselectedService, preselectedNote }: ContactProps) {
                   )}
                 </div>
               </div>
-
-              {/* Email + Send OTP */}
-              <div className="mt-5">
-                <label
-                  htmlFor="contact-email"
-                  className="block text-xs font-semibold tracking-wider text-[#D4D4D8] uppercase"
-                >
-                  Email (OTP Verification Required) <span className="text-[#A020F0]">*</span>
-                </label>
-
-                <div className="mt-2 flex flex-col gap-2.5 sm:flex-row sm:items-stretch">
-                  <div className="relative flex-1">
-                    <Mail
-                      className="pointer-events-none absolute top-1/2 left-3.5 h-4 w-4 -translate-y-1/2 text-[#A1A1AA]"
-                      aria-hidden="true"
-                    />
-                    <input
-                      id="contact-email"
-                      type="email"
-                      maxLength={150}
-                      value={values.email}
-                      onChange={(e) => handleEmailChange(e.target.value)}
-                      placeholder="you@yourcompany.com"
-                      aria-invalid={Boolean(errors.email)}
-                      className="w-full rounded-xl border border-white/10 bg-[#050508] py-3 pr-4 pl-10 text-sm text-white placeholder-[#A1A1AA]/50 transition-colors focus:border-[#A020F0] focus:outline-none"
-                    />
-                  </div>
-
-                  <button
-                    type="button"
-                    onClick={handleSendOtp}
-                    disabled={
-                      otpState.status === 'sending' ||
-                      resendCooldown > 0 ||
-                      isEmailVerified
-                    }
-                    className="inline-flex shrink-0 items-center justify-center gap-2 rounded-xl border border-[#A020F0]/60 bg-[#A020F0]/15 px-5 py-3 text-xs font-semibold text-[#E9D5FF] transition-all hover:bg-[#A020F0]/30 focus:outline-none focus-visible:ring-2 focus-visible:ring-[#A020F0] disabled:cursor-not-allowed disabled:opacity-55 sm:text-sm"
-                  >
-                    <KeyRound className="h-4 w-4" aria-hidden="true" />
-                    <span>
-                      {isEmailVerified
-                        ? 'Verified'
-                        : otpState.status === 'sending'
-                          ? 'Sending...'
-                          : resendCooldown > 0
-                            ? `Resend in ${resendCooldown}s`
-                            : challengeToken
-                              ? 'Resend OTP'
-                              : 'Send OTP'}
-                    </span>
-                  </button>
-                </div>
-
-                {errors.email && <p className="mt-1.5 text-xs text-rose-400">{errors.email}</p>}
-              </div>
-
-              {/* Email OTP Verification Panel */}
-              {(challengeToken || otpState.status !== 'idle') && (
-                <div className="mt-4 rounded-2xl border border-[#A020F0]/35 bg-[#050508]/90 p-4 sm:p-5">
-                  <div className="flex flex-wrap items-center justify-between gap-2">
-                    <div className="flex items-center gap-2 text-xs font-semibold tracking-wider text-[#E9D5FF] uppercase">
-                      <ShieldCheck className="h-4 w-4 text-[#A020F0]" aria-hidden="true" />
-                      <span>Email OTP Verification</span>
-                    </div>
-
-                    {isEmailVerified ? (
-                      <span className="inline-flex items-center gap-1.5 rounded-full border border-emerald-500/40 bg-emerald-500/15 px-3 py-0.5 text-xs font-semibold text-emerald-300">
-                        <CheckCircle2 className="h-3.5 w-3.5" aria-hidden="true" />
-                        <span>Email Verified ({otpState.verifiedEmail})</span>
-                      </span>
-                    ) : (
-                      expiryCountdown > 0 && (
-                        <span className="inline-flex items-center gap-1.5 rounded-full border border-white/15 bg-white/[0.04] px-3 py-0.5 text-xs text-[#D4D4D8]">
-                          <Clock className="h-3.5 w-3.5 text-[#A020F0]" aria-hidden="true" />
-                          <span>Expires in {formatCountdown(expiryCountdown)}</span>
-                        </span>
-                      )
-                    )}
-                  </div>
-
-                  {!isEmailVerified && challengeToken && (
-                    <div className="mt-3 flex flex-col gap-2.5 sm:flex-row sm:items-center">
-                      <input
-                        id="contact-otp-input"
-                        type="text"
-                        inputMode="numeric"
-                        maxLength={6}
-                        value={otpInput}
-                        onChange={(e) => setOtpInput(e.target.value.replace(/\D/g, ''))}
-                        placeholder="Enter 6-digit OTP"
-                        aria-label="Enter 6-digit email OTP"
-                        className="w-full rounded-xl border border-white/15 bg-[#0b0b10] px-4 py-2.5 text-sm tracking-[0.25em] text-white placeholder-[#A1A1AA]/50 placeholder:tracking-normal focus:border-[#A020F0] focus:outline-none sm:max-w-[210px]"
-                      />
-
-                      <button
-                        type="button"
-                        onClick={handleVerifyOtp}
-                        disabled={otpState.status === 'verifying'}
-                        className="inline-flex items-center justify-center gap-2 rounded-xl bg-gradient-to-r from-[#A020F0] to-[#7200FF] px-5 py-2.5 text-xs font-semibold text-white shadow-[0_0_20px_rgba(160,32,240,0.4)] transition-all hover:scale-[1.02] focus:outline-none focus-visible:ring-2 focus-visible:ring-[#A020F0] disabled:opacity-60 sm:text-sm"
-                      >
-                        <span>
-                          {otpState.status === 'verifying' ? 'Verifying...' : 'Verify OTP'}
-                        </span>
-                      </button>
-
-                      <button
-                        type="button"
-                        onClick={handleSendOtp}
-                        disabled={resendCooldown > 0 || otpState.status === 'sending'}
-                        className="inline-flex items-center justify-center gap-1.5 rounded-xl border border-white/15 px-3.5 py-2.5 text-xs font-medium text-[#A1A1AA] transition-colors hover:text-white disabled:opacity-50"
-                      >
-                        <RefreshCw className="h-3.5 w-3.5" aria-hidden="true" />
-                        <span>
-                          {resendCooldown > 0 ? `Resend (${resendCooldown}s)` : 'Resend OTP'}
-                        </span>
-                      </button>
-                    </div>
-                  )}
-
-                  {otpState.status === 'sent' && (
-                    <p className="mt-2.5 text-xs text-[#D8B4FE]">{otpState.message}</p>
-                  )}
-                  {otpState.status === 'error' && (
-                    <p role="alert" className="mt-2.5 text-xs text-rose-400">
-                      {otpState.expired ? 'Expired OTP: ' : ''}
-                      {otpState.message}
-                    </p>
-                  )}
-                  {otpState.status === 'unconfigured' && (
-                    <p role="status" className="mt-2.5 text-xs leading-relaxed text-amber-200/90">
-                      {otpState.message}
-                    </p>
-                  )}
-                </div>
-              )}
 
               {/* Project Description */}
               <div className="mt-5">
@@ -972,14 +734,14 @@ export function Contact({ preselectedService, preselectedNote }: ContactProps) {
                 )}
               </div>
 
-              {/* Cloudflare Turnstile Widget (renders when VITE_TURNSTILE_SITE_KEY is configured) */}
+              {/* Cloudflare Turnstile Widget (if configured) */}
               {turnstileSiteKey && (
                 <div className="mt-5">
                   <div ref={turnstileContainerRef} />
                 </div>
               )}
 
-              {/* Status Feedback */}
+              {/* Error State */}
               {submitState.status === 'error' && (
                 <div
                   role="alert"
@@ -990,32 +752,73 @@ export function Contact({ preselectedService, preselectedNote }: ContactProps) {
                 </div>
               )}
 
-              {submitState.status === 'success' && (
+              {/* Pending WhatsApp Verification Panel (Never auto-marked verified) */}
+              {submitState.status === 'pending_whatsapp' && (
                 <div
                   role="status"
-                  className="mt-5 flex items-start gap-3 rounded-2xl border border-emerald-500/40 bg-emerald-500/10 p-4 text-sm text-emerald-200"
+                  className="mt-5 space-y-4 rounded-2xl border border-amber-500/45 bg-amber-500/10 p-5"
                 >
-                  <CheckCircle2 className="mt-0.5 h-5 w-5 shrink-0 text-emerald-400" />
-                  <p>{submitState.message}</p>
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <div className="flex items-center gap-2 text-xs font-bold tracking-wider text-amber-300 uppercase">
+                      <ShieldCheck className="h-4 w-4" aria-hidden="true" />
+                      <span>WhatsApp Confirmation Pending</span>
+                    </div>
+                    <span className="inline-flex items-center gap-1.5 rounded-full border border-amber-400/35 bg-black/25 px-3 py-0.5 text-xs font-semibold text-amber-200">
+                      <Clock className="h-3.5 w-3.5" aria-hidden="true" />
+                      <span>
+                        {expiryCountdown > 0
+                          ? `Expires in ${formatCountdown(expiryCountdown)}`
+                          : 'Code Expired — Resubmit'}
+                      </span>
+                    </span>
+                  </div>
+
+                  <p className="text-sm leading-relaxed text-[#D4D4D8]">{submitState.message}</p>
+
+                  <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-white/10 bg-[#050508] px-4 py-3">
+                    <div>
+                      <span className="block text-[10px] tracking-wider text-[#A1A1AA] uppercase">
+                        Your Single-Use Verification Token
+                      </span>
+                      <span className="text-lg font-bold tracking-widest text-white">
+                        {submitState.verificationCode}
+                      </span>
+                    </div>
+
+                    <a
+                      href={submitState.whatsappUrl}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="inline-flex items-center gap-2 rounded-full bg-gradient-to-r from-[#A020F0] to-[#7200FF] px-5 py-2.5 text-xs font-semibold text-white shadow-[0_0_20px_rgba(160,32,240,0.45)] transition-transform hover:scale-[1.02] sm:text-sm"
+                    >
+                      <MessageCircle className="h-4 w-4" aria-hidden="true" />
+                      <span>Verify via WhatsApp</span>
+                      <ExternalLink className="h-3.5 w-3.5" aria-hidden="true" />
+                    </a>
+                  </div>
+
+                  <p className="text-xs text-[#A1A1AA]">
+                    Note: Opening WhatsApp does not automatically verify your number. Your enquiry
+                    will be approved only after we receive your WhatsApp message and confirm your
+                    sender number matches.
+                  </p>
                 </div>
               )}
 
               <div className="mt-6 flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
                 <p className="text-xs text-[#A1A1AA]">
-                  {isEmailVerified
-                    ? 'Email verified — ready to submit your brief.'
-                    : 'Verify your email via OTP to enable submission.'}
+                  All enquiries require WhatsApp confirmation before processing.
                 </p>
                 <button
                   type="submit"
-                  disabled={!isEmailVerified || submitState.status === 'submitting'}
-                  className="inline-flex items-center justify-center gap-2 rounded-full bg-gradient-to-r from-[#A020F0] to-[#7200FF] px-7 py-3.5 text-sm font-semibold text-white shadow-[0_0_28px_rgba(160,32,240,0.45)] transition-all hover:scale-[1.02] hover:shadow-[0_0_38px_rgba(160,32,240,0.75)] focus:outline-none focus-visible:ring-2 focus-visible:ring-[#A020F0] disabled:cursor-not-allowed disabled:opacity-45 disabled:hover:scale-100"
+                  disabled={submitState.status === 'submitting'}
+                  className="inline-flex items-center justify-center gap-2 rounded-full bg-gradient-to-r from-[#A020F0] to-[#7200FF] px-7 py-3.5 text-sm font-semibold text-white shadow-[0_0_28px_rgba(160,32,240,0.45)] transition-all hover:scale-[1.02] hover:shadow-[0_0_38px_rgba(160,32,240,0.75)] focus:outline-none focus-visible:ring-2 focus-visible:ring-[#A020F0] disabled:opacity-60"
                 >
                   <Send className="h-4 w-4" aria-hidden="true" />
                   <span>
                     {submitState.status === 'submitting'
-                      ? 'Submitting...'
-                      : 'Submit Project Brief'}
+                      ? 'Generating Token...'
+                      : 'Submit & Verify via WhatsApp'}
                   </span>
                 </button>
               </div>

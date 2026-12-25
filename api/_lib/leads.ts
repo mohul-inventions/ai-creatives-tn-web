@@ -5,6 +5,7 @@ export interface VerifiedLeadInput {
   name: string;
   businessName: string;
   email: string;
+  mobileNumber?: string;
   service: string;
   description: string;
   websiteOrInstagram: string;
@@ -29,9 +30,38 @@ export function sanitizeField(value: unknown, maxLength: number): string {
     .slice(0, maxLength);
 }
 
+export function normalizeWhatsAppPhone(
+  countryCode: string,
+  rawNumber: string,
+): { ok: boolean; e164?: string; error?: string } {
+  const cc = countryCode.replace(/[^\d+]/g, '');
+  const digits = rawNumber.replace(/\D/g, '');
+
+  if (!cc.startsWith('+') || cc.length < 2 || cc.length > 5) {
+    return { ok: false, error: 'Please select a valid country code.' };
+  }
+
+  if (cc === '+91') {
+    if (!/^[6-9]\d{9}$/.test(digits)) {
+      return {
+        ok: false,
+        error: 'Please enter a valid 10-digit Indian WhatsApp mobile number (starting with 6–9).',
+      };
+    }
+    return { ok: true, e164: `+91${digits}` };
+  }
+
+  const combined = `${cc}${digits}`;
+  if (!/^\+[1-9]\d{7,14}$/.test(combined)) {
+    return { ok: false, error: 'Please enter a valid mobile number with country code.' };
+  }
+  return { ok: true, e164: combined };
+}
+
 export function validateLeadQuality(
   raw: Record<string, unknown>,
   verifiedEmail: string,
+  mobileNumber?: string,
 ): { ok: boolean; error?: string; data?: VerifiedLeadInput } {
   const name = sanitizeField(raw.name, 80);
   const businessName = sanitizeField(raw.businessName, 100);
@@ -45,7 +75,6 @@ export function validateLeadQuality(
     return { ok: false, error: emailCheck.error || 'Invalid email.' };
   }
 
-  // Customer Name: sensible length & character validation
   if (name.length < 2 || !/^[a-zA-Z\s.'-]+$/.test(name) || !/[a-zA-Z]{2,}/.test(name)) {
     return {
       ok: false,
@@ -61,7 +90,6 @@ export function validateLeadQuality(
     return { ok: false, error: 'Please select a service.' };
   }
 
-  // Project Description: minimum 30 meaningful characters + word diversity
   const alphaNumText = description.replace(/[^a-zA-Z0-9\s]/g, '').trim();
   const words = alphaNumText.split(/\s+/).filter((w) => w.length >= 2);
   const uniqueChars = new Set(alphaNumText.replace(/\s+/g, '').toLowerCase()).size;
@@ -73,7 +101,6 @@ export function validateLeadQuality(
     };
   }
 
-  // Optional Website / Instagram URL validation
   if (websiteOrInstagram) {
     const isHttpUrl = /^https?:\/\/[^\s/$.?#].[^\s]*$/i.test(websiteOrInstagram);
     const isIgHandle = /^@[a-zA-Z0-9._]{2,30}$/.test(websiteOrInstagram);
@@ -92,6 +119,7 @@ export function validateLeadQuality(
       name,
       businessName,
       email: emailCheck.email,
+      mobileNumber,
       service,
       description,
       websiteOrInstagram,
@@ -160,7 +188,7 @@ export function checkDuplicateLead(data: VerifiedLeadInput): boolean {
   }
 
   const fingerprint = createHmac('sha256', 'lead-dedup')
-    .update(`${data.email}|${data.service}|${data.description}`)
+    .update(`${data.email}|${data.mobileNumber ?? ''}|${data.service}|${data.description}`)
     .digest('hex');
 
   const prev = duplicateLeadMap.get(fingerprint);
@@ -172,21 +200,10 @@ export function checkDuplicateLead(data: VerifiedLeadInput): boolean {
   return false;
 }
 
-export async function storeLeadInSupabase(record: {
-  name: string;
-  business_name: string;
-  email: string;
-  email_verified: boolean;
-  verified_at: string;
-  service_required: string;
-  project_description: string;
-  website_or_instagram: string | null;
-  whatsapp_optional: string | null;
-  lead_status: 'new';
-  spam_score: number;
-  spam_risk: 'low' | 'medium' | 'high';
-  spam_flags: string[];
-}): Promise<{ stored: boolean; reason?: string }> {
+export async function storeLeadInSupabase(record: Record<string, unknown>): Promise<{
+  stored: boolean;
+  reason?: string;
+}> {
   const supabaseUrl = process.env.SUPABASE_URL?.trim().replace(/\/$/, '');
   const serviceRoleKey = process.env.SUPABASE_SERVICE_ROLE_KEY?.trim();
 
