@@ -38,7 +38,12 @@ export function AdminVerify() {
         | null;
 
       if (!res.ok || !data?.leads) {
-        setError(data?.error || 'Could not authenticate or load enquiries.');
+        setError(
+          data?.error ||
+            (res.status === 401
+              ? 'Unauthorized admin secret.'
+              : `Server error (HTTP ${res.status}) while loading enquiries.`),
+        );
         setAuthenticated(false);
         return;
       }

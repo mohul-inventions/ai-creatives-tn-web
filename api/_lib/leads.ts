@@ -200,19 +200,39 @@ export function checkDuplicateLead(data: VerifiedLeadInput): boolean {
   return false;
 }
 
+function cleanEnvValue(value: string | undefined): string {
+  if (!value) return '';
+  const trimmed = value.trim();
+  if (
+    (trimmed.startsWith('"') && trimmed.endsWith('"')) ||
+    (trimmed.startsWith("'") && trimmed.endsWith("'"))
+  ) {
+    return trimmed.slice(1, -1).trim();
+  }
+  return trimmed;
+}
+
 export async function storeLeadInSupabase(record: Record<string, unknown>): Promise<{
   stored: boolean;
   reason?: string;
 }> {
-  const supabaseUrl = process.env.SUPABASE_URL?.trim().replace(/\/$/, '');
-  const serviceRoleKey = process.env.SUPABASE_SERVICE_ROLE_KEY?.trim();
+  const rawUrl = cleanEnvValue(process.env.SUPABASE_URL);
+  const serviceRoleKey = cleanEnvValue(process.env.SUPABASE_SERVICE_ROLE_KEY);
 
-  if (!supabaseUrl || !serviceRoleKey) {
+  if (!rawUrl || !serviceRoleKey) {
     return { stored: false, reason: 'supabase_unconfigured' };
   }
 
+  let supabaseOrigin: string;
   try {
-    const res = await fetch(`${supabaseUrl}/rest/v1/leads`, {
+    supabaseOrigin = new URL(/^https?:\/\//i.test(rawUrl) ? rawUrl : `https://${rawUrl}`).origin;
+  } catch {
+    console.error('[leads] Invalid SUPABASE_URL format.');
+    return { stored: false, reason: 'invalid_supabase_url' };
+  }
+
+  try {
+    const res = await fetch(`${supabaseOrigin}/rest/v1/leads`, {
       method: 'POST',
       headers: {
         apikey: serviceRoleKey,
