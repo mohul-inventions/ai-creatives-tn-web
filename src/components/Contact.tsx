@@ -131,12 +131,15 @@ export function Contact({ preselectedService, preselectedNote }: ContactProps) {
 
     const {
       data: { subscription },
-    } = supabase.auth.onAuthStateChange((_event, nextSession) => {
+    } = supabase.auth.onAuthStateChange((event, nextSession) => {
       setSession(nextSession);
       const googleName =
         (nextSession?.user?.user_metadata?.full_name as string | undefined) || '';
       if (googleName) {
         setValues((prev) => ({ ...prev, name: prev.name || googleName }));
+      }
+      if (event === 'SIGNED_IN') {
+        document.getElementById('contact')?.scrollIntoView({ behavior: 'smooth' });
       }
     });
 
@@ -198,7 +201,7 @@ export function Contact({ preselectedService, preselectedNote }: ContactProps) {
       const { error } = await supabase.auth.signInWithOAuth({
         provider: 'google',
         options: {
-          redirectTo: `${window.location.origin}/#contact`,
+          redirectTo: window.location.origin,
         },
       });
       if (error) {
