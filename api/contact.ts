@@ -60,10 +60,13 @@ export default async function handler(req: VercelReq, res: VercelRes) {
       });
     }
 
-    const supabaseUrl = normalizeSupabaseUrl(cleanEnv(process.env.SUPABASE_URL));
+    const supabaseUrl = normalizeSupabaseUrl(
+      cleanEnv(process.env.SUPABASE_URL) || cleanEnv(process.env.VITE_SUPABASE_URL),
+    );
     const serviceRoleKey = cleanEnv(process.env.SUPABASE_SERVICE_ROLE_KEY);
+    const authApiKey = serviceRoleKey || cleanEnv(process.env.VITE_SUPABASE_ANON_KEY);
 
-    if (!supabaseUrl || !serviceRoleKey) {
+    if (!supabaseUrl || !authApiKey) {
       return res.status(501).json({
         status: 'auth_unconfigured',
         error: 'Supabase authentication is not configured on the server.',
@@ -86,7 +89,7 @@ export default async function handler(req: VercelReq, res: VercelRes) {
     const userRes = await fetch(`${supabaseUrl}/auth/v1/user`, {
       headers: {
         Authorization: `Bearer ${accessToken}`,
-        apikey: serviceRoleKey,
+        apikey: authApiKey,
       },
     });
 
