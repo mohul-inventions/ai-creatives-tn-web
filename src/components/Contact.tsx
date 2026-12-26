@@ -1,13 +1,14 @@
 import { useEffect, useRef, useState, type FormEvent } from 'react';
 import {
   AlertCircle,
+  CheckCircle2,
   Clock,
-  ExternalLink,
   Globe,
   Mail,
   MapPin,
   MessageCircle,
   Phone,
+  RefreshCw,
   Send,
   ShieldCheck,
 } from 'lucide-react';
@@ -55,12 +56,10 @@ type FormErrors = Partial<Record<keyof FormValues, string>>;
 type SubmitState =
   | { status: 'idle' }
   | { status: 'submitting' }
-  | {
-      status: 'pending_whatsapp';
-      verificationCode: string;
-      whatsappUrl: string;
-      message: string;
-    }
+  | { status: 'otp_sent'; challengeToken: string; phone: string; message: string }
+  | { status: 'verifying'; challengeToken: string; phone: string }
+  | { status: 'verified'; verifiedPhone: string; message: string }
+  | { status: 'unconfigured'; message: string }
   | { status: 'error'; message: string };
 
 const COUNTRY_CODES = [
@@ -148,10 +147,12 @@ export function Contact({ preselectedService, preselectedNote }: ContactProps) {
   });
   const [botcheck, setBotcheck] = useState('');
   const [errors, setErrors] = useState<FormErrors>({});
+  const [otpInput, setOtpInput] = useState('');
+  const [otpError, setOtpError] = useState('');
   const [expiryCountdown, setExpiryCountdown] = useState(0);
+  const [resendCooldown, setResendCooldown] = useState(0);
   const [submitState, setSubmitState] = useState<SubmitState>({ status: 'idle' });
 
-  // Cloudflare Turnstile CAPTCHA state
   const turnstileSiteKey =
     (import.meta.env.VITE_TURNSTILE_SITE_KEY as string | undefined)?.trim() || '';
   const [turnstileToken, setTurnstileToken] = useState('');
@@ -160,7 +161,6 @@ export function Contact({ preselectedService, preselectedNote }: ContactProps) {
 
   const formLoadedAtRef = useRef<number>(Date.now());
   const lastSubmitAtRef = useRef<number>(0);
-  const lastFingerprintRef = useRef<string>('');
 
   useEffect(() => {
     if (preselectedService || preselectedNote) {
@@ -201,7 +201,6 @@ export function Contact({ preselectedService, preselectedNote }: ContactProps) {
     document.head.appendChild(script);
   }, [turnstileSiteKey]);
 
-  // 10-minute verification token countdown
   useEffect(() => {
     if (expiryCountdown <= 0) return;
     const timer = window.setInterval(() => {
@@ -209,6 +208,14 @@ export function Contact({ preselectedService, preselectedNote }: ContactProps) {
     }, 1000);
     return () => window.clearInterval(timer);
   }, [expiryCountdown]);
+
+  useEffect(() => {
+    if (resendCooldown <= 0) return;
+    const timer = window.setInterval(() => {
+      setResendCooldown((prev) => (prev > 0 ? prev - 1 : 0));
+    }, 1000);
+    return () => window.clearInterval(timer);
+  }, [resendCooldown]);
 
   const validateAllFields = (data: FormValues): FormErrors => {
     const next: FormErrors = {};
@@ -269,9 +276,7 @@ export function Contact({ preselectedService, preselectedNote }: ContactProps) {
     return next;
   };
 
-  const handleSubmit = async (e: FormEvent<HTMLFormElement>) => {
-    e.preventDefault();
-
+  const initiateVerification = async () => {
     if (botcheck.trim().length > 0) {
       setSubmitState({ status: 'error', message: 'Submission blocked by spam protection.' });
       return;
@@ -289,7 +294,7 @@ export function Contact({ preselectedService, preselectedNote }: ContactProps) {
     if (lastSubmitAtRef.current > 0 && now - lastSubmitAtRef.current < 15000) {
       setSubmitState({
         status: 'error',
-        message: 'Please wait a few seconds before sending another enquiry.',
+        message: 'Please wait a few seconds before sending another verification request.',
       });
       return;
     }
@@ -327,16 +332,7 @@ export function Contact({ preselectedService, preselectedNote }: ContactProps) {
       formLoadedAt: formLoadedAtRef.current,
     };
 
-    const fingerprint = `${cleanPayload.email}|${cleanPayload.mobileNumber}|${cleanPayload.service}|${cleanPayload.description}`;
-    if (lastFingerprintRef.current === fingerprint) {
-      setSubmitState({
-        status: 'error',
-        message:
-          'You already generated a verification code for this exact enquiry. Please send the message on WhatsApp or update your details.',
-      });
-      return;
-    }
-
+    setOtpError('');
     setSubmitState({ status: 'submitting' });
 
     try {
@@ -349,27 +345,42 @@ export function Contact({ preselectedService, preselectedNote }: ContactProps) {
       const apiData = (await apiRes.json().catch(() => null)) as
         | {
             status?: string;
-            verificationCode?: string;
+            challengeToken?: string;
+            phone?: string;
             expiresInSeconds?: number;
-            whatsappUrl?: string;
             message?: string;
             error?: string;
           }
         | null;
 
-      if (!apiRes.ok || !apiData?.verificationCode || !apiData?.whatsappUrl) {
+      if (
+        apiRes.status === 404 ||
+        apiRes.status === 501 ||
+        apiData?.status === 'whatsapp_api_unconfigured'
+      ) {
+        setSubmitState({
+          status: 'unconfigured',
+          message:
+            apiData?.error ||
+            'Automatic WhatsApp verification requires WHATSAPP_CLOUD_ACCESS_TOKEN, WHATSAPP_PHONE_NUMBER_ID, WHATSAPP_VERIFY_NUMBER, and OTP_SECRET configured on Vercel.',
+        });
+        return;
+      }
+
+      if (!apiRes.ok || !apiData?.challengeToken || !apiData?.phone) {
         setSubmitState({
           status: 'error',
           message:
             apiData?.error ||
-            'Could not initiate WhatsApp verification right now. Please deploy on Vercel or connect via our direct channels on the left.',
+            'Could not send WhatsApp verification code right now. Please try again.',
         });
         return;
       }
 
       lastSubmitAtRef.current = Date.now();
-      lastFingerprintRef.current = fingerprint;
+      setOtpInput('');
       setExpiryCountdown(apiData.expiresInSeconds ?? 600);
+      setResendCooldown(60);
 
       if (window.turnstile && turnstileWidgetIdRef.current) {
         window.turnstile.reset(turnstileWidgetIdRef.current);
@@ -377,19 +388,94 @@ export function Contact({ preselectedService, preselectedNote }: ContactProps) {
       }
 
       setSubmitState({
-        status: 'pending_whatsapp',
-        verificationCode: apiData.verificationCode,
-        whatsappUrl: apiData.whatsappUrl,
+        status: 'otp_sent',
+        challengeToken: apiData.challengeToken,
+        phone: apiData.phone,
         message:
           apiData.message ||
-          'Enquiry saved as PENDING. Send the pre-filled message via WhatsApp within 10 minutes so we can manually confirm your number.',
+          `A 6-digit verification code has been sent to your WhatsApp (${apiData.phone}).`,
       });
     } catch {
       setSubmitState({
-        status: 'error',
+        status: 'unconfigured',
         message:
-          'Verification API is unreachable in local Vite dev (deploy on Vercel to run /api/whatsapp-enquiry-init). You can still reach us via the channels on the left.',
+          'WhatsApp verification API is unreachable in local Vite dev. Deploy on Vercel with WhatsApp Cloud API credentials configured.',
       });
+    }
+  };
+
+  const handleSubmit = async (e: FormEvent<HTMLFormElement>) => {
+    e.preventDefault();
+    await initiateVerification();
+  };
+
+  const handleVerifyOtp = async () => {
+    if (submitState.status !== 'otp_sent') return;
+
+    const cleanOtp = otpInput.replace(/\D/g, '');
+    if (cleanOtp.length !== 6) {
+      setOtpError('Please enter the 6-digit verification code sent to your WhatsApp.');
+      return;
+    }
+
+    const { challengeToken, phone } = submitState;
+    setOtpError('');
+    setSubmitState({ status: 'verifying', challengeToken, phone });
+
+    try {
+      const res = await fetch('/api/whatsapp-verify-otp', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', Accept: 'application/json' },
+        body: JSON.stringify({ challengeToken, otp: cleanOtp }),
+      });
+
+      const data = (await res.json().catch(() => null)) as
+        | {
+            verified?: boolean;
+            verifiedPhone?: string;
+            message?: string;
+            error?: string;
+          }
+        | null;
+
+      if (!res.ok || !data?.verified) {
+        setSubmitState({
+          status: 'otp_sent',
+          challengeToken,
+          phone,
+          message: `Verification code sent to ${phone}.`,
+        });
+        setOtpError(data?.error || 'Incorrect or expired verification code.');
+        return;
+      }
+
+      setExpiryCountdown(0);
+      setSubmitState({
+        status: 'verified',
+        verifiedPhone: data.verifiedPhone || phone,
+        message:
+          data.message ||
+          'WhatsApp verified! Your enquiry is now VERIFIED and has been sent to AI CREATIVES TN.',
+      });
+      setValues({
+        name: '',
+        businessName: '',
+        email: '',
+        countryCode: '+91',
+        mobileNumber: '',
+        service: servicesData[0].title,
+        websiteOrInstagram: '',
+        description: '',
+      });
+      setOtpInput('');
+    } catch {
+      setSubmitState({
+        status: 'otp_sent',
+        challengeToken,
+        phone,
+        message: `Verification code sent to ${phone}.`,
+      });
+      setOtpError('Network error while verifying your code. Please try again.');
     }
   };
 
@@ -532,7 +618,6 @@ export function Contact({ preselectedService, preselectedNote }: ContactProps) {
               </div>
 
               <div className="grid gap-5 sm:grid-cols-2">
-                {/* Customer Name */}
                 <div>
                   <label
                     htmlFor="contact-name"
@@ -553,7 +638,6 @@ export function Contact({ preselectedService, preselectedNote }: ContactProps) {
                   {errors.name && <p className="mt-1.5 text-xs text-rose-400">{errors.name}</p>}
                 </div>
 
-                {/* Business Name */}
                 <div>
                   <label
                     htmlFor="contact-business"
@@ -576,7 +660,6 @@ export function Contact({ preselectedService, preselectedNote }: ContactProps) {
                   )}
                 </div>
 
-                {/* Email */}
                 <div>
                   <label
                     htmlFor="contact-email"
@@ -603,7 +686,6 @@ export function Contact({ preselectedService, preselectedNote }: ContactProps) {
                   {errors.email && <p className="mt-1.5 text-xs text-rose-400">{errors.email}</p>}
                 </div>
 
-                {/* Service Required */}
                 <div>
                   <label
                     htmlFor="contact-service"
@@ -626,7 +708,6 @@ export function Contact({ preselectedService, preselectedNote }: ContactProps) {
                 </div>
               </div>
 
-              {/* Mobile Number (WhatsApp Verification Required) & Optional Website/Instagram */}
               <div className="mt-5 grid gap-5 sm:grid-cols-2">
                 <div>
                   <label
@@ -702,7 +783,6 @@ export function Contact({ preselectedService, preselectedNote }: ContactProps) {
                 </div>
               </div>
 
-              {/* Project Description */}
               <div className="mt-5">
                 <div className="flex items-center justify-between gap-2">
                   <label
@@ -734,14 +814,98 @@ export function Contact({ preselectedService, preselectedNote }: ContactProps) {
                 )}
               </div>
 
-              {/* Cloudflare Turnstile Widget (if configured) */}
               {turnstileSiteKey && (
                 <div className="mt-5">
                   <div ref={turnstileContainerRef} />
                 </div>
               )}
 
-              {/* Error State */}
+              {/* Automatic WhatsApp OTP Verification Panel */}
+              {(submitState.status === 'otp_sent' || submitState.status === 'verifying') && (
+                <div className="mt-5 space-y-3 rounded-2xl border border-[#A020F0]/45 bg-[#050508]/90 p-5">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <div className="flex items-center gap-2 text-xs font-bold tracking-wider text-[#E9D5FF] uppercase">
+                      <ShieldCheck className="h-4 w-4 text-[#A020F0]" aria-hidden="true" />
+                      <span>Verify WhatsApp Code</span>
+                    </div>
+                    {expiryCountdown > 0 && (
+                      <span className="inline-flex items-center gap-1.5 rounded-full border border-white/15 bg-white/[0.04] px-3 py-0.5 text-xs text-[#D4D4D8]">
+                        <Clock className="h-3.5 w-3.5 text-[#A020F0]" aria-hidden="true" />
+                        <span>Expires in {formatCountdown(expiryCountdown)}</span>
+                      </span>
+                    )}
+                  </div>
+
+                  <p className="text-xs text-[#D4D4D8]">
+                    Enter the 6-digit verification code sent to{' '}
+                    <span className="font-semibold text-white">{submitState.phone}</span>.
+                  </p>
+
+                  <div className="flex flex-col gap-2.5 sm:flex-row sm:items-center">
+                    <input
+                      id="contact-otp-input"
+                      type="text"
+                      inputMode="numeric"
+                      maxLength={6}
+                      value={otpInput}
+                      onChange={(e) => setOtpInput(e.target.value.replace(/\D/g, ''))}
+                      placeholder="Enter 6-digit code"
+                      aria-label="Enter 6-digit WhatsApp verification code"
+                      className="w-full rounded-xl border border-white/15 bg-[#0b0b10] px-4 py-2.5 text-sm tracking-[0.25em] text-white placeholder-[#A1A1AA]/50 placeholder:tracking-normal focus:border-[#A020F0] focus:outline-none sm:max-w-[200px]"
+                    />
+
+                    <button
+                      type="button"
+                      onClick={() => void handleVerifyOtp()}
+                      disabled={submitState.status === 'verifying'}
+                      className="inline-flex items-center justify-center gap-2 rounded-xl bg-gradient-to-r from-[#A020F0] to-[#7200FF] px-5 py-2.5 text-xs font-semibold text-white shadow-[0_0_20px_rgba(160,32,240,0.4)] disabled:opacity-60 sm:text-sm"
+                    >
+                      <span>
+                        {submitState.status === 'verifying' ? 'Verifying...' : 'Verify & Complete'}
+                      </span>
+                    </button>
+
+                    <button
+                      type="button"
+                      onClick={() => void initiateVerification()}
+                      disabled={resendCooldown > 0}
+                      className="inline-flex items-center justify-center gap-1.5 rounded-xl border border-white/15 px-3.5 py-2.5 text-xs font-medium text-[#A1A1AA] hover:text-white disabled:opacity-50"
+                    >
+                      <RefreshCw className="h-3.5 w-3.5" aria-hidden="true" />
+                      <span>
+                        {resendCooldown > 0 ? `Resend (${resendCooldown}s)` : 'Resend Code'}
+                      </span>
+                    </button>
+                  </div>
+
+                  {otpError && (
+                    <p role="alert" className="text-xs text-rose-400">
+                      {otpError}
+                    </p>
+                  )}
+                </div>
+              )}
+
+              {submitState.status === 'verified' && (
+                <div
+                  role="status"
+                  className="mt-5 flex items-start gap-3 rounded-2xl border border-emerald-500/40 bg-emerald-500/10 p-4 text-sm text-emerald-200"
+                >
+                  <CheckCircle2 className="mt-0.5 h-5 w-5 shrink-0 text-emerald-400" />
+                  <p>{submitState.message}</p>
+                </div>
+              )}
+
+              {submitState.status === 'unconfigured' && (
+                <div
+                  role="status"
+                  className="mt-5 flex items-start gap-3 rounded-2xl border border-amber-500/40 bg-amber-500/10 p-4 text-sm text-amber-200"
+                >
+                  <AlertCircle className="mt-0.5 h-5 w-5 shrink-0 text-amber-300" />
+                  <p>{submitState.message}</p>
+                </div>
+              )}
+
               {submitState.status === 'error' && (
                 <div
                   role="alert"
@@ -752,73 +916,24 @@ export function Contact({ preselectedService, preselectedNote }: ContactProps) {
                 </div>
               )}
 
-              {/* Pending WhatsApp Verification Panel (Never auto-marked verified) */}
-              {submitState.status === 'pending_whatsapp' && (
-                <div
-                  role="status"
-                  className="mt-5 space-y-4 rounded-2xl border border-amber-500/45 bg-amber-500/10 p-5"
-                >
-                  <div className="flex flex-wrap items-center justify-between gap-2">
-                    <div className="flex items-center gap-2 text-xs font-bold tracking-wider text-amber-300 uppercase">
-                      <ShieldCheck className="h-4 w-4" aria-hidden="true" />
-                      <span>WhatsApp Confirmation Pending</span>
-                    </div>
-                    <span className="inline-flex items-center gap-1.5 rounded-full border border-amber-400/35 bg-black/25 px-3 py-0.5 text-xs font-semibold text-amber-200">
-                      <Clock className="h-3.5 w-3.5" aria-hidden="true" />
-                      <span>
-                        {expiryCountdown > 0
-                          ? `Expires in ${formatCountdown(expiryCountdown)}`
-                          : 'Code Expired — Resubmit'}
-                      </span>
-                    </span>
-                  </div>
-
-                  <p className="text-sm leading-relaxed text-[#D4D4D8]">{submitState.message}</p>
-
-                  <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-white/10 bg-[#050508] px-4 py-3">
-                    <div>
-                      <span className="block text-[10px] tracking-wider text-[#A1A1AA] uppercase">
-                        Your Single-Use Verification Token
-                      </span>
-                      <span className="text-lg font-bold tracking-widest text-white">
-                        {submitState.verificationCode}
-                      </span>
-                    </div>
-
-                    <a
-                      href={submitState.whatsappUrl}
-                      target="_blank"
-                      rel="noopener noreferrer"
-                      className="inline-flex items-center gap-2 rounded-full bg-gradient-to-r from-[#A020F0] to-[#7200FF] px-5 py-2.5 text-xs font-semibold text-white shadow-[0_0_20px_rgba(160,32,240,0.45)] transition-transform hover:scale-[1.02] sm:text-sm"
-                    >
-                      <MessageCircle className="h-4 w-4" aria-hidden="true" />
-                      <span>Verify via WhatsApp</span>
-                      <ExternalLink className="h-3.5 w-3.5" aria-hidden="true" />
-                    </a>
-                  </div>
-
-                  <p className="text-xs text-[#A1A1AA]">
-                    Note: Opening WhatsApp does not automatically verify your number. Your enquiry
-                    will be approved only after we receive your WhatsApp message and confirm your
-                    sender number matches.
-                  </p>
-                </div>
-              )}
-
               <div className="mt-6 flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
                 <p className="text-xs text-[#A1A1AA]">
-                  All enquiries require WhatsApp confirmation before processing.
+                  Automatic WhatsApp OTP verification — no manual approval delay.
                 </p>
                 <button
                   type="submit"
-                  disabled={submitState.status === 'submitting'}
-                  className="inline-flex items-center justify-center gap-2 rounded-full bg-gradient-to-r from-[#A020F0] to-[#7200FF] px-7 py-3.5 text-sm font-semibold text-white shadow-[0_0_28px_rgba(160,32,240,0.45)] transition-all hover:scale-[1.02] hover:shadow-[0_0_38px_rgba(160,32,240,0.75)] focus:outline-none focus-visible:ring-2 focus-visible:ring-[#A020F0] disabled:opacity-60"
+                  disabled={
+                    submitState.status === 'submitting' ||
+                    submitState.status === 'otp_sent' ||
+                    submitState.status === 'verifying'
+                  }
+                  className="inline-flex items-center justify-center gap-2 rounded-full bg-gradient-to-r from-[#A020F0] to-[#7200FF] px-7 py-3.5 text-sm font-semibold text-white shadow-[0_0_28px_rgba(160,32,240,0.45)] transition-all hover:scale-[1.02] hover:shadow-[0_0_38px_rgba(160,32,240,0.75)] focus:outline-none focus-visible:ring-2 focus-visible:ring-[#A020F0] disabled:opacity-55"
                 >
                   <Send className="h-4 w-4" aria-hidden="true" />
                   <span>
                     {submitState.status === 'submitting'
-                      ? 'Generating Token...'
-                      : 'Submit & Verify via WhatsApp'}
+                      ? 'Sending WhatsApp Code...'
+                      : 'Submit & Verify WhatsApp'}
                   </span>
                 </button>
               </div>

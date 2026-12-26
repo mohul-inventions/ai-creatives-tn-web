@@ -1,5 +1,5 @@
 -- Run this in your Supabase SQL Editor to enable private Admin Lead Storage
--- and WhatsApp Verification tracking.
+-- and Automatic WhatsApp Verification tracking.
 -- RLS is enabled with NO public policies so customer data is never publicly readable.
 
 create table if not exists public.leads (
@@ -14,6 +14,7 @@ create table if not exists public.leads (
   verification_status text not null default 'pending_whatsapp',
   verification_expires_at timestamptz,
   verified_at timestamptz,
+  admin_notified_at timestamptz,
   service_required text not null,
   project_description text not null,
   website_or_instagram text,
@@ -31,6 +32,7 @@ alter table public.leads add column if not exists whatsapp_verified boolean not 
 alter table public.leads add column if not exists verification_code text;
 alter table public.leads add column if not exists verification_status text not null default 'pending_whatsapp';
 alter table public.leads add column if not exists verification_expires_at timestamptz;
+alter table public.leads add column if not exists admin_notified_at timestamptz;
 
 alter table public.leads enable row level security;
 

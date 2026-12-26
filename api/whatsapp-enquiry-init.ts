@@ -1,4 +1,4 @@
-import { randomBytes } from 'node:crypto';
+import { createHmac, randomBytes, randomInt, timingSafeEqual } from 'node:crypto';
 import {
   assessLeadSpam,
   checkDuplicateLead,
@@ -12,6 +12,7 @@ import {
   verifyEmailDomainMx,
   verifyTurnstileToken,
 } from './_lib/otp.js';
+import { getWhatsAppCloudConfig, sendWhatsAppTextMessage } from './_lib/whatsapp.js';
 
 interface VercelReq {
   method?: string;
@@ -23,6 +24,65 @@ interface VercelRes {
   status: (code: number) => VercelRes;
   json: (body: unknown) => void;
   setHeader: (name: string, value: string) => void;
+}
+
+interface WhatsAppOtpClaims {
+  jti: string;
+  leadRef: string;
+  phone: string;
+  name: string;
+  businessName: string;
+  email: string;
+  service: string;
+  description: string;
+  websiteOrInstagram: string;
+  spamScore: number;
+  spamRisk: 'low' | 'medium' | 'high';
+  otpHash: string;
+  salt: string;
+  exp: number;
+}
+
+function cleanEnv(value: string | undefined): string {
+  if (!value) return '';
+  const trimmed = value.replace(/[\r\n]/g, '').trim();
+  if (
+    (trimmed.startsWith('"') && trimmed.endsWith('"')) ||
+    (trimmed.startsWith("'") && trimmed.endsWith("'"))
+  ) {
+    return trimmed.slice(1, -1).trim();
+  }
+  return trimmed;
+}
+
+function signClaims(claims: WhatsAppOtpClaims, secret: string): string {
+  const encoded = Buffer.from(JSON.stringify(claims), 'utf8').toString('base64url');
+  const sig = createHmac('sha256', secret).update(encoded).digest('base64url');
+  return `${encoded}.${sig}`;
+}
+
+export function hashWhatsAppOtp(otp: string, salt: string, secret: string): string {
+  return createHmac('sha256', secret).update(`${salt}:${otp}`).digest('hex');
+}
+
+export function verifySignedChallenge(
+  token: string,
+  secret: string,
+): WhatsAppOtpClaims | null {
+  const parts = token.split('.');
+  if (parts.length !== 2) return null;
+  const [encoded, providedSig] = parts;
+  const expectedSig = createHmac('sha256', secret).update(encoded).digest('base64url');
+
+  const a = Buffer.from(providedSig, 'utf8');
+  const b = Buffer.from(expectedSig, 'utf8');
+  if (a.length !== b.length || !timingSafeEqual(a, b)) return null;
+
+  try {
+    return JSON.parse(Buffer.from(encoded, 'base64url').toString('utf8')) as WhatsAppOtpClaims;
+  } catch {
+    return null;
+  }
 }
 
 export default async function handler(req: VercelReq, res: VercelRes) {
@@ -61,7 +121,7 @@ export default async function handler(req: VercelReq, res: VercelRes) {
     });
   }
 
-  const turnstileSecret = process.env.TURNSTILE_SECRET_KEY?.trim();
+  const turnstileSecret = cleanEnv(process.env.TURNSTILE_SECRET_KEY);
   if (turnstileSecret) {
     const turnstileToken = typeof body.turnstileToken === 'string' ? body.turnstileToken : '';
     const captchaCheck = await verifyTurnstileToken(turnstileToken, ip, turnstileSecret);
@@ -98,21 +158,53 @@ export default async function handler(req: VercelReq, res: VercelRes) {
     });
   }
 
+  // Require real WhatsApp Cloud API + OTP_SECRET + WHATSAPP_VERIFY_NUMBER (no hardcoded personal number, no mock OTP)
+  const waConfig = getWhatsAppCloudConfig();
+  const otpSecret = cleanEnv(process.env.OTP_SECRET);
+  if (!waConfig.isOutboundConfigured || !waConfig.adminNotifyNumber || !otpSecret) {
+    return res.status(501).json({
+      status: 'whatsapp_api_unconfigured',
+      error:
+        'Automatic WhatsApp OTP & admin notification requires WHATSAPP_CLOUD_ACCESS_TOKEN, WHATSAPP_PHONE_NUMBER_ID, WHATSAPP_VERIFY_NUMBER, and OTP_SECRET in Vercel Environment Variables.',
+    });
+  }
+
   const spamAssessment = assessLeadSpam(validated.data, elapsedMs);
 
-  // Single-use CSPRNG verification token expiring in 10 minutes
-  const verificationCode = `TN-${randomBytes(4).toString('hex').toUpperCase()}`;
+  // Generate CSPRNG 6-digit OTP (hashed, never stored in plaintext) + unique leadRef
+  const otp = randomInt(100000, 1000000).toString();
+  const salt = randomBytes(16).toString('hex');
+  const leadRef = `TN-${randomBytes(4).toString('hex').toUpperCase()}`;
   const expiresAtIso = new Date(now + 10 * 60 * 1000).toISOString();
 
-  // Store pending enquiry in Supabase if configured (never marked verified automatically)
-  const dbResult = await storeLeadInSupabase({
+  // Send OTP to the customer's submitted WhatsApp number
+  const sendRes = await sendWhatsAppTextMessage(
+    phoneCheck.e164,
+    [
+      'AI CREATIVES TN — WhatsApp Verification',
+      '',
+      `Your 6-digit verification code is: ${otp}`,
+      `Reference: ${leadRef}`,
+      '',
+      'Enter this code on our website within 10 minutes to verify your enquiry.',
+    ].join('\n'),
+  );
+
+  if (!sendRes.ok) {
+    return res.status(502).json({
+      error: sendRes.error || 'Failed to send WhatsApp verification code.',
+    });
+  }
+
+  // Store pending enquiry in Supabase (hashed/opaque reference only, never plaintext OTP)
+  await storeLeadInSupabase({
     name: validated.data.name,
     business_name: validated.data.businessName,
     email: validated.data.email,
     email_verified: false,
     mobile_number: phoneCheck.e164,
     whatsapp_verified: false,
-    verification_code: verificationCode,
+    verification_code: leadRef,
     verification_status: 'pending_whatsapp',
     verification_expires_at: expiresAtIso,
     service_required: validated.data.service,
@@ -124,58 +216,32 @@ export default async function handler(req: VercelReq, res: VercelRes) {
     spam_flags: spamAssessment.spamFlags,
   });
 
-  // Notify agency inbox with PENDING status & code so admin can cross-check incoming WhatsApp
-  const web3formsKey =
-    process.env.WEB3FORMS_ACCESS_KEY?.trim() ||
-    process.env.VITE_WEB3FORMS_ACCESS_KEY?.trim() ||
-    'd3b27e47-66e0-4842-9ba0-ab53d6dad2ac';
-
-  await fetch('https://api.web3forms.com/submit', {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json', Accept: 'application/json' },
-    body: JSON.stringify({
-      access_key: web3formsKey,
-      subject: `[PENDING WHATSAPP VERIFICATION: ${verificationCode}] ${validated.data.service} — ${validated.data.businessName}`,
-      from_name: 'AI CREATIVES TN Website',
-      verification_status: 'PENDING MANUAL WHATSAPP CHECK (DO NOT PROCESS UNTIL CONFIRMED)',
-      expected_verification_code: verificationCode,
-      code_expires_at: expiresAtIso,
-      submitted_mobile: phoneCheck.e164,
+  const challengeToken = signClaims(
+    {
+      jti: randomBytes(16).toString('hex'),
+      leadRef,
+      phone: phoneCheck.e164,
       name: validated.data.name,
-      business_name: validated.data.businessName,
+      businessName: validated.data.businessName,
       email: validated.data.email,
       service: validated.data.service,
-      website_or_instagram: validated.data.websiteOrInstagram || 'Not provided',
-      spam_risk: `${spamAssessment.riskLevel} (score ${spamAssessment.spamScore})`,
-      message: validated.data.description,
-      botcheck: '',
-    }),
-  }).catch(() => null);
-
-  // Official personal WhatsApp Messenger receiver configured via server env var (fallback for immediate continuity)
-  const receiverDigits = (process.env.WHATSAPP_VERIFY_NUMBER?.trim() || '916381761164').replace(
-    /\D/g,
-    '',
+      description: validated.data.description,
+      websiteOrInstagram: validated.data.websiteOrInstagram,
+      spamScore: spamAssessment.spamScore,
+      spamRisk: spamAssessment.riskLevel,
+      otpHash: hashWhatsAppOtp(otp, salt, otpSecret),
+      salt,
+      exp: now + 10 * 60 * 1000,
+    },
+    otpSecret,
   );
 
-  const prefilledText = [
-    `Hello AI CREATIVES TN, please verify my project enquiry.`,
-    `Verification Code: ${verificationCode}`,
-    `Name: ${validated.data.name}`,
-    `Business: ${validated.data.businessName}`,
-    `Service: ${validated.data.service}`,
-  ].join('\n');
-
-  const whatsappUrl = `https://wa.me/${receiverDigits}?text=${encodeURIComponent(prefilledText)}`;
-
   return res.status(200).json({
-    status: 'pending_whatsapp',
-    verificationCode,
+    status: 'otp_sent',
+    challengeToken,
+    leadRef,
+    phone: phoneCheck.e164,
     expiresInSeconds: 600,
-    expiresAt: expiresAtIso,
-    whatsappUrl,
-    leadStored: dbResult.stored,
-    message:
-      'Enquiry recorded as PENDING. Click "Verify via WhatsApp" and send the pre-filled message within 10 minutes so our team can confirm your mobile number.',
+    message: `A 6-digit verification code has been sent to your WhatsApp (${phoneCheck.e164}). Enter it below within 10 minutes to verify your enquiry.`,
   });
 }
