@@ -1,19 +1,20 @@
 import { useEffect, useRef, useState, type FormEvent } from 'react';
+import type { Session } from '@supabase/supabase-js';
 import {
   AlertCircle,
   CheckCircle2,
-  Clock,
   Globe,
+  LogOut,
   Mail,
   MapPin,
   MessageCircle,
   Phone,
-  RefreshCw,
   Send,
   ShieldCheck,
 } from 'lucide-react';
 import { siteConfig } from '../config/site';
 import { servicesData } from '../data/services';
+import { isSupabaseAuthConfigured, supabase } from '../lib/supabase';
 import { InstagramIcon, TelegramIcon } from './BrandIcons';
 import { Reveal, SectionHeading } from './MotionPrimitives';
 
@@ -43,10 +44,8 @@ interface ContactProps {
 interface FormValues {
   name: string;
   businessName: string;
-  email: string;
-  countryCode: string;
-  mobileNumber: string;
   service: string;
+  whatsappOptional: string;
   websiteOrInstagram: string;
   description: string;
 }
@@ -56,69 +55,31 @@ type FormErrors = Partial<Record<keyof FormValues, string>>;
 type SubmitState =
   | { status: 'idle' }
   | { status: 'submitting' }
-  | { status: 'otp_sent'; challengeToken: string; phone: string; message: string }
-  | { status: 'verifying'; challengeToken: string; phone: string }
-  | { status: 'verified'; verifiedPhone: string; message: string }
-  | { status: 'unconfigured'; message: string }
+  | { status: 'success'; message: string }
   | { status: 'error'; message: string };
 
-const COUNTRY_CODES = [
-  { code: '+91', label: 'IN (+91)' },
-  { code: '+1', label: 'US/CA (+1)' },
-  { code: '+44', label: 'UK (+44)' },
-  { code: '+971', label: 'UAE (+971)' },
-  { code: '+65', label: 'SG (+65)' },
-  { code: '+61', label: 'AU (+61)' },
-];
-
-const DISPOSABLE_DOMAINS = new Set([
-  '10minutemail.com',
-  '10minutemail.net',
-  '20minutemail.com',
-  'burnermail.io',
-  'dispostable.com',
-  'domain.com',
-  'dropmail.me',
-  'emailondeck.com',
-  'example.com',
-  'example.net',
-  'example.org',
-  'fakeinbox.com',
-  'getairmail.com',
-  'getnada.com',
-  'guerrillamail.biz',
-  'guerrillamail.com',
-  'guerrillamail.de',
-  'guerrillamail.info',
-  'guerrillamail.net',
-  'guerrillamail.org',
-  'harakirimail.com',
-  'inboxbear.com',
-  'mailcatch.com',
-  'maildrop.cc',
-  'mailinator.com',
-  'mailinator.net',
-  'mailnesia.com',
-  'mintemail.com',
-  'mohmal.com',
-  'mytemp.email',
-  'sharklasers.com',
-  'spam4.me',
-  'spamgourmet.com',
-  'temp-mail.io',
-  'temp-mail.org',
-  'tempail.com',
-  'tempmail.com',
-  'tempmail.net',
-  'tempmailo.com',
-  'test.com',
-  'throwawaymail.com',
-  'trashmail.com',
-  'trashmail.net',
-  'yopmail.com',
-  'yopmail.fr',
-  'yopmail.net',
-]);
+function GoogleGlyph() {
+  return (
+    <svg viewBox="0 0 24 24" className="h-4 w-4 shrink-0" aria-hidden="true">
+      <path
+        fill="#EA4335"
+        d="M12 10.2v3.9h5.4c-.2 1.3-1.5 3.9-5.4 3.9-3.3 0-6-2.7-6-6s2.7-6 6-6c1.9 0 3.1.8 3.8 1.5l2.6-2.5C16.8 3.5 14.6 2.5 12 2.5 6.8 2.5 2.5 6.8 2.5 12s4.3 9.5 9.5 9.5c5.5 0 9.1-3.8 9.1-9.2 0-.6-.1-1.1-.2-1.6H12z"
+      />
+      <path
+        fill="#34A853"
+        d="M3.6 7.5l3.2 2.3C7.7 7.7 9.7 6 12 6c1.9 0 3.1.8 3.8 1.5l2.6-2.5C16.8 3.5 14.6 2.5 12 2.5 8.2 2.5 4.9 4.7 3.6 7.5z"
+      />
+      <path
+        fill="#FBBC05"
+        d="M12 21.5c2.6 0 4.8-.9 6.4-2.4l-3-2.5c-.8.6-1.9 1-3.4 1-2.6 0-4.8-1.7-5.6-4.1l-3.2 2.5c1.5 3.1 4.8 5.5 8.8 5.5z"
+      />
+      <path
+        fill="#4285F4"
+        d="M21.1 12.3c0-.6-.1-1.1-.2-1.6H12v3.9h5.4c-.3 1.4-1.1 2.5-2.1 3.1l3 2.5c1.8-1.6 2.8-4.1 2.8-7.9z"
+      />
+    </svg>
+  );
+}
 
 function sanitizeInput(value: string, maxLength: number): string {
   return value
@@ -128,29 +89,21 @@ function sanitizeInput(value: string, maxLength: number): string {
     .slice(0, maxLength);
 }
 
-function formatCountdown(seconds: number): string {
-  const m = Math.floor(seconds / 60);
-  const s = seconds % 60;
-  return `${String(m).padStart(2, '0')}:${String(s).padStart(2, '0')}`;
-}
-
 export function Contact({ preselectedService, preselectedNote }: ContactProps) {
+  const [session, setSession] = useState<Session | null>(null);
+  const [authLoading, setAuthLoading] = useState(false);
+  const [authError, setAuthError] = useState('');
+
   const [values, setValues] = useState<FormValues>({
     name: '',
     businessName: '',
-    email: '',
-    countryCode: '+91',
-    mobileNumber: '',
     service: preselectedService || servicesData[0].title,
+    whatsappOptional: '',
     websiteOrInstagram: '',
     description: preselectedNote || '',
   });
   const [botcheck, setBotcheck] = useState('');
   const [errors, setErrors] = useState<FormErrors>({});
-  const [otpInput, setOtpInput] = useState('');
-  const [otpError, setOtpError] = useState('');
-  const [expiryCountdown, setExpiryCountdown] = useState(0);
-  const [resendCooldown, setResendCooldown] = useState(0);
   const [submitState, setSubmitState] = useState<SubmitState>({ status: 'idle' });
 
   const turnstileSiteKey =
@@ -161,6 +114,36 @@ export function Contact({ preselectedService, preselectedNote }: ContactProps) {
 
   const formLoadedAtRef = useRef<number>(Date.now());
   const lastSubmitAtRef = useRef<number>(0);
+  const lastFingerprintRef = useRef<string>('');
+
+  // Listen to Supabase Auth session for Google Sign-In
+  useEffect(() => {
+    if (!supabase) return;
+
+    void supabase.auth.getSession().then(({ data }) => {
+      setSession(data.session);
+      const googleName =
+        (data.session?.user?.user_metadata?.full_name as string | undefined) || '';
+      if (googleName) {
+        setValues((prev) => ({ ...prev, name: prev.name || googleName }));
+      }
+    });
+
+    const {
+      data: { subscription },
+    } = supabase.auth.onAuthStateChange((_event, nextSession) => {
+      setSession(nextSession);
+      const googleName =
+        (nextSession?.user?.user_metadata?.full_name as string | undefined) || '';
+      if (googleName) {
+        setValues((prev) => ({ ...prev, name: prev.name || googleName }));
+      }
+    });
+
+    return () => {
+      subscription.unsubscribe();
+    };
+  }, []);
 
   useEffect(() => {
     if (preselectedService || preselectedNote) {
@@ -201,28 +184,44 @@ export function Contact({ preselectedService, preselectedNote }: ContactProps) {
     document.head.appendChild(script);
   }, [turnstileSiteKey]);
 
-  useEffect(() => {
-    if (expiryCountdown <= 0) return;
-    const timer = window.setInterval(() => {
-      setExpiryCountdown((prev) => (prev > 0 ? prev - 1 : 0));
-    }, 1000);
-    return () => window.clearInterval(timer);
-  }, [expiryCountdown]);
+  const handleGoogleSignIn = async () => {
+    if (!supabase) {
+      setAuthError(
+        'Google Sign-In requires VITE_SUPABASE_URL and VITE_SUPABASE_ANON_KEY in Vercel Environment Variables.',
+      );
+      return;
+    }
 
-  useEffect(() => {
-    if (resendCooldown <= 0) return;
-    const timer = window.setInterval(() => {
-      setResendCooldown((prev) => (prev > 0 ? prev - 1 : 0));
-    }, 1000);
-    return () => window.clearInterval(timer);
-  }, [resendCooldown]);
+    setAuthLoading(true);
+    setAuthError('');
+    try {
+      const { error } = await supabase.auth.signInWithOAuth({
+        provider: 'google',
+        options: {
+          redirectTo: `${window.location.origin}/#contact`,
+        },
+      });
+      if (error) {
+        setAuthError(error.message);
+        setAuthLoading(false);
+      }
+    } catch {
+      setAuthError('Could not start Google Sign-In. Please try again.');
+      setAuthLoading(false);
+    }
+  };
+
+  const handleSignOut = async () => {
+    if (!supabase) return;
+    await supabase.auth.signOut();
+    setSession(null);
+    setSubmitState({ status: 'idle' });
+  };
 
   const validateAllFields = (data: FormValues): FormErrors => {
     const next: FormErrors = {};
     const cleanName = sanitizeInput(data.name, 80);
     const cleanBiz = sanitizeInput(data.businessName, 100);
-    const cleanEmail = sanitizeInput(data.email, 150).toLowerCase();
-    const digits = data.mobileNumber.replace(/\D/g, '');
     const cleanDesc = sanitizeInput(data.description, 2500);
     const cleanUrl = sanitizeInput(data.websiteOrInstagram, 200);
 
@@ -232,26 +231,6 @@ export function Contact({ preselectedService, preselectedNote }: ContactProps) {
     if (cleanBiz.length < 2) {
       next.businessName = 'Please enter your business or brand name (at least 2 characters).';
     }
-
-    const syntaxRegex = /^[a-z0-9.!#$%&'*+/=?^_`{|}~-]+@[a-z0-9-]+(?:\.[a-z0-9-]+)+$/i;
-    if (!syntaxRegex.test(cleanEmail)) {
-      next.email = 'Please enter a valid email address.';
-    } else {
-      const domain = cleanEmail.split('@')[1] ?? '';
-      if (DISPOSABLE_DOMAINS.has(domain)) {
-        next.email =
-          'Temporary or disposable email addresses are not accepted. Please use a real personal or business email.';
-      }
-    }
-
-    if (data.countryCode === '+91') {
-      if (!/^[6-9]\d{9}$/.test(digits)) {
-        next.mobileNumber = 'Enter a valid 10-digit Indian mobile number (starting with 6–9).';
-      }
-    } else if (digits.length < 7 || digits.length > 14) {
-      next.mobileNumber = 'Enter a valid mobile number (7–14 digits).';
-    }
-
     if (!data.service.trim()) {
       next.service = 'Please select a service.';
     }
@@ -276,7 +255,17 @@ export function Contact({ preselectedService, preselectedNote }: ContactProps) {
     return next;
   };
 
-  const initiateVerification = async () => {
+  const handleSubmit = async (e: FormEvent<HTMLFormElement>) => {
+    e.preventDefault();
+
+    if (!session?.access_token) {
+      setSubmitState({
+        status: 'error',
+        message: 'Please sign in with Google before submitting your project brief.',
+      });
+      return;
+    }
+
     if (botcheck.trim().length > 0) {
       setSubmitState({ status: 'error', message: 'Submission blocked by spam protection.' });
       return;
@@ -294,7 +283,7 @@ export function Contact({ preselectedService, preselectedNote }: ContactProps) {
     if (lastSubmitAtRef.current > 0 && now - lastSubmitAtRef.current < 15000) {
       setSubmitState({
         status: 'error',
-        message: 'Please wait a few seconds before sending another verification request.',
+        message: 'Please wait a few seconds before sending another enquiry.',
       });
       return;
     }
@@ -321,10 +310,8 @@ export function Contact({ preselectedService, preselectedNote }: ContactProps) {
     const cleanPayload = {
       name: sanitizeInput(values.name, 80),
       businessName: sanitizeInput(values.businessName, 100),
-      email: sanitizeInput(values.email, 150).toLowerCase(),
-      countryCode: values.countryCode,
-      mobileNumber: values.mobileNumber.replace(/\D/g, ''),
       service: sanitizeInput(values.service, 100),
+      whatsappOptional: sanitizeInput(values.whatsappOptional, 25),
       websiteOrInstagram: sanitizeInput(values.websiteOrInstagram, 200),
       description: sanitizeInput(values.description, 2500),
       turnstileToken,
@@ -332,55 +319,43 @@ export function Contact({ preselectedService, preselectedNote }: ContactProps) {
       formLoadedAt: formLoadedAtRef.current,
     };
 
-    setOtpError('');
+    const fingerprint = `${session.user.email ?? ''}|${cleanPayload.service}|${cleanPayload.description}`;
+    if (lastFingerprintRef.current === fingerprint) {
+      setSubmitState({
+        status: 'error',
+        message:
+          'You already submitted this exact enquiry. Please update your message if you need to add details.',
+      });
+      return;
+    }
+
     setSubmitState({ status: 'submitting' });
 
     try {
-      const apiRes = await fetch('/api/whatsapp-enquiry-init', {
+      const apiRes = await fetch('/api/contact', {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json', Accept: 'application/json' },
+        headers: {
+          'Content-Type': 'application/json',
+          Accept: 'application/json',
+          Authorization: `Bearer ${session.access_token}`,
+        },
         body: JSON.stringify(cleanPayload),
       });
 
       const apiData = (await apiRes.json().catch(() => null)) as
-        | {
-            status?: string;
-            challengeToken?: string;
-            phone?: string;
-            expiresInSeconds?: number;
-            message?: string;
-            error?: string;
-          }
+        | { status?: string; message?: string; error?: string }
         | null;
 
-      if (
-        apiRes.status === 404 ||
-        apiRes.status === 501 ||
-        apiData?.status === 'whatsapp_api_unconfigured'
-      ) {
-        setSubmitState({
-          status: 'unconfigured',
-          message:
-            apiData?.error ||
-            'Automatic WhatsApp verification requires WHATSAPP_CLOUD_ACCESS_TOKEN, WHATSAPP_PHONE_NUMBER_ID, WHATSAPP_VERIFY_NUMBER, and OTP_SECRET configured on Vercel.',
-        });
-        return;
-      }
-
-      if (!apiRes.ok || !apiData?.challengeToken || !apiData?.phone) {
+      if (!apiRes.ok) {
         setSubmitState({
           status: 'error',
-          message:
-            apiData?.error ||
-            'Could not send WhatsApp verification code right now. Please try again.',
+          message: apiData?.error || 'Could not submit your project brief. Please try again.',
         });
         return;
       }
 
       lastSubmitAtRef.current = Date.now();
-      setOtpInput('');
-      setExpiryCountdown(apiData.expiresInSeconds ?? 600);
-      setResendCooldown(60);
+      lastFingerprintRef.current = fingerprint;
 
       if (window.turnstile && turnstileWidgetIdRef.current) {
         window.turnstile.reset(turnstileWidgetIdRef.current);
@@ -388,98 +363,29 @@ export function Contact({ preselectedService, preselectedNote }: ContactProps) {
       }
 
       setSubmitState({
-        status: 'otp_sent',
-        challengeToken: apiData.challengeToken,
-        phone: apiData.phone,
+        status: 'success',
         message:
-          apiData.message ||
-          `A 6-digit verification code has been sent to your WhatsApp (${apiData.phone}).`,
+          apiData?.message ||
+          'Thank you! Your Google-verified project brief has been delivered to AI CREATIVES TN.',
       });
-    } catch {
-      setSubmitState({
-        status: 'unconfigured',
-        message:
-          'WhatsApp verification API is unreachable in local Vite dev. Deploy on Vercel with WhatsApp Cloud API credentials configured.',
-      });
-    }
-  };
-
-  const handleSubmit = async (e: FormEvent<HTMLFormElement>) => {
-    e.preventDefault();
-    await initiateVerification();
-  };
-
-  const handleVerifyOtp = async () => {
-    if (submitState.status !== 'otp_sent') return;
-
-    const cleanOtp = otpInput.replace(/\D/g, '');
-    if (cleanOtp.length !== 6) {
-      setOtpError('Please enter the 6-digit verification code sent to your WhatsApp.');
-      return;
-    }
-
-    const { challengeToken, phone } = submitState;
-    setOtpError('');
-    setSubmitState({ status: 'verifying', challengeToken, phone });
-
-    try {
-      const res = await fetch('/api/whatsapp-verify-otp', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json', Accept: 'application/json' },
-        body: JSON.stringify({ challengeToken, otp: cleanOtp }),
-      });
-
-      const data = (await res.json().catch(() => null)) as
-        | {
-            verified?: boolean;
-            verifiedPhone?: string;
-            message?: string;
-            error?: string;
-          }
-        | null;
-
-      if (!res.ok || !data?.verified) {
-        setSubmitState({
-          status: 'otp_sent',
-          challengeToken,
-          phone,
-          message: `Verification code sent to ${phone}.`,
-        });
-        setOtpError(data?.error || 'Incorrect or expired verification code.');
-        return;
-      }
-
-      setExpiryCountdown(0);
-      setSubmitState({
-        status: 'verified',
-        verifiedPhone: data.verifiedPhone || phone,
-        message:
-          data.message ||
-          'WhatsApp verified! Your enquiry is now VERIFIED and has been sent to AI CREATIVES TN.',
-      });
-      setValues({
-        name: '',
+      setValues((prev) => ({
+        ...prev,
         businessName: '',
-        email: '',
-        countryCode: '+91',
-        mobileNumber: '',
-        service: servicesData[0].title,
+        whatsappOptional: '',
         websiteOrInstagram: '',
         description: '',
-      });
-      setOtpInput('');
+      }));
     } catch {
       setSubmitState({
-        status: 'otp_sent',
-        challengeToken,
-        phone,
-        message: `Verification code sent to ${phone}.`,
+        status: 'error',
+        message:
+          'Network error while submitting your project brief. Please try again or reach us via our direct channels.',
       });
-      setOtpError('Network error while verifying your code. Please try again.');
     }
   };
 
   const meaningfulChars = sanitizeInput(values.description, 2500).replace(/[^a-zA-Z0-9\s]/g, '').trim().length;
+  const verifiedEmail = session?.user?.email || '';
 
   return (
     <section id="contact" className="relative py-20 sm:py-28">
@@ -603,6 +509,73 @@ export function Contact({ preselectedService, preselectedNote }: ContactProps) {
               noValidate
               className="relative rounded-3xl border border-white/10 bg-[#0b0b10] p-6 sm:p-8"
             >
+              {/* Google Sign-In Gate for Spam-Free Enquiries */}
+              <div className="mb-6 rounded-2xl border border-[#A020F0]/35 bg-[#050508]/90 p-4 sm:p-5">
+                {session ? (
+                  <div className="flex flex-wrap items-center justify-between gap-3">
+                    <div className="flex items-center gap-3">
+                      <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full border border-emerald-500/40 bg-emerald-500/15 text-emerald-300">
+                        <CheckCircle2 className="h-4 w-4" aria-hidden="true" />
+                      </span>
+                      <div className="min-w-0">
+                        <p className="text-xs font-bold tracking-wider text-emerald-300 uppercase">
+                          Signed in with Google
+                        </p>
+                        <p className="truncate text-sm font-medium text-white">
+                          {verifiedEmail}
+                        </p>
+                      </div>
+                    </div>
+
+                    <button
+                      type="button"
+                      onClick={() => void handleSignOut()}
+                      className="inline-flex items-center gap-1.5 rounded-full border border-white/15 px-3.5 py-1.5 text-xs font-semibold text-[#A1A1AA] transition-colors hover:text-white"
+                    >
+                      <LogOut className="h-3.5 w-3.5" aria-hidden="true" />
+                      <span>Sign Out</span>
+                    </button>
+                  </div>
+                ) : (
+                  <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
+                    <div>
+                      <div className="flex items-center gap-2 text-xs font-bold tracking-wider text-[#E9D5FF] uppercase">
+                        <ShieldCheck className="h-4 w-4 text-[#A020F0]" aria-hidden="true" />
+                        <span>Verify Identity to Submit Enquiry</span>
+                      </div>
+                      <p className="mt-1 text-xs leading-relaxed text-[#A1A1AA]">
+                        Sign in with Google to verify your real email and prevent spam. Public
+                        browsing requires no login.
+                      </p>
+                    </div>
+
+                    <button
+                      type="button"
+                      onClick={() => void handleGoogleSignIn()}
+                      disabled={authLoading}
+                      className="inline-flex shrink-0 items-center justify-center gap-2.5 rounded-full border border-white/20 bg-white/[0.06] px-5 py-2.5 text-sm font-semibold text-white transition-all hover:border-[#A020F0] hover:bg-[#A020F0]/15 focus:outline-none focus-visible:ring-2 focus-visible:ring-[#A020F0] disabled:opacity-60"
+                    >
+                      <GoogleGlyph />
+                      <span>{authLoading ? 'Redirecting...' : 'Continue with Google'}</span>
+                    </button>
+                  </div>
+                )}
+
+                {!isSupabaseAuthConfigured && !session && (
+                  <p className="mt-3 text-xs text-amber-200/90">
+                    Setup needed: Add <code className="font-mono">VITE_SUPABASE_URL</code> and{' '}
+                    <code className="font-mono">VITE_SUPABASE_ANON_KEY</code> in Vercel Environment
+                    Variables and enable Google Provider in Supabase Auth.
+                  </p>
+                )}
+
+                {authError && (
+                  <p role="alert" className="mt-2.5 text-xs text-rose-400">
+                    {authError}
+                  </p>
+                )}
+              </div>
+
               {/* Hidden Honeypot Field */}
               <div className="sr-only" aria-hidden="true">
                 <label htmlFor="contact-botcheck">Leave this field empty</label>
@@ -665,7 +638,7 @@ export function Contact({ preselectedService, preselectedNote }: ContactProps) {
                     htmlFor="contact-email"
                     className="block text-xs font-semibold tracking-wider text-[#D4D4D8] uppercase"
                   >
-                    Email <span className="text-[#A020F0]">*</span>
+                    Verified Google Email
                   </label>
                   <div className="relative mt-2">
                     <Mail
@@ -675,15 +648,12 @@ export function Contact({ preselectedService, preselectedNote }: ContactProps) {
                     <input
                       id="contact-email"
                       type="email"
-                      maxLength={150}
-                      value={values.email}
-                      onChange={(e) => setValues({ ...values, email: e.target.value })}
-                      placeholder="you@yourcompany.com"
-                      aria-invalid={Boolean(errors.email)}
-                      className="w-full rounded-xl border border-white/10 bg-[#050508] py-3 pr-4 pl-10 text-sm text-white placeholder-[#A1A1AA]/50 transition-colors focus:border-[#A020F0] focus:outline-none"
+                      readOnly
+                      value={verifiedEmail}
+                      placeholder="Sign in with Google above"
+                      className="w-full cursor-not-allowed rounded-xl border border-white/10 bg-[#050508] py-3 pr-4 pl-10 text-sm text-[#D4D4D8] placeholder-[#A1A1AA]/50 focus:outline-none"
                     />
                   </div>
-                  {errors.email && <p className="mt-1.5 text-xs text-rose-400">{errors.email}</p>}
                 </div>
 
                 <div>
@@ -714,42 +684,25 @@ export function Contact({ preselectedService, preselectedNote }: ContactProps) {
                     htmlFor="contact-mobile"
                     className="block text-xs font-semibold tracking-wider text-[#D4D4D8] uppercase"
                   >
-                    WhatsApp Mobile Number <span className="text-[#A020F0]">*</span>
+                    WhatsApp / Phone <span className="text-[#A1A1AA]">(Optional)</span>
                   </label>
-                  <div className="mt-2 flex gap-2">
-                    <select
-                      aria-label="Country code"
-                      value={values.countryCode}
-                      onChange={(e) => setValues({ ...values, countryCode: e.target.value })}
-                      className="w-[110px] shrink-0 rounded-xl border border-white/10 bg-[#050508] px-2.5 py-3 text-sm text-white transition-colors focus:border-[#A020F0] focus:outline-none"
-                    >
-                      {COUNTRY_CODES.map((c) => (
-                        <option key={c.code} value={c.code} className="bg-[#0b0b10] text-white">
-                          {c.label}
-                        </option>
-                      ))}
-                    </select>
-                    <div className="relative flex-1">
-                      <Phone
-                        className="pointer-events-none absolute top-1/2 left-3.5 h-4 w-4 -translate-y-1/2 text-[#A1A1AA]"
-                        aria-hidden="true"
-                      />
-                      <input
-                        id="contact-mobile"
-                        type="tel"
-                        inputMode="numeric"
-                        maxLength={15}
-                        value={values.mobileNumber}
-                        onChange={(e) => setValues({ ...values, mobileNumber: e.target.value })}
-                        placeholder={values.countryCode === '+91' ? '10-digit number' : 'Mobile number'}
-                        aria-invalid={Boolean(errors.mobileNumber)}
-                        className="w-full rounded-xl border border-white/10 bg-[#050508] py-3 pr-3 pl-10 text-sm text-white placeholder-[#A1A1AA]/50 transition-colors focus:border-[#A020F0] focus:outline-none"
-                      />
-                    </div>
+                  <div className="relative mt-2">
+                    <Phone
+                      className="pointer-events-none absolute top-1/2 left-3.5 h-4 w-4 -translate-y-1/2 text-[#A1A1AA]"
+                      aria-hidden="true"
+                    />
+                    <input
+                      id="contact-mobile"
+                      type="tel"
+                      maxLength={20}
+                      value={values.whatsappOptional}
+                      onChange={(e) =>
+                        setValues({ ...values, whatsappOptional: e.target.value })
+                      }
+                      placeholder="+91 ..."
+                      className="w-full rounded-xl border border-white/10 bg-[#050508] py-3 pr-4 pl-10 text-sm text-white placeholder-[#A1A1AA]/50 transition-colors focus:border-[#A020F0] focus:outline-none"
+                    />
                   </div>
-                  {errors.mobileNumber && (
-                    <p className="mt-1.5 text-xs text-rose-400">{errors.mobileNumber}</p>
-                  )}
                 </div>
 
                 <div>
@@ -820,92 +773,6 @@ export function Contact({ preselectedService, preselectedNote }: ContactProps) {
                 </div>
               )}
 
-              {/* Automatic WhatsApp OTP Verification Panel */}
-              {(submitState.status === 'otp_sent' || submitState.status === 'verifying') && (
-                <div className="mt-5 space-y-3 rounded-2xl border border-[#A020F0]/45 bg-[#050508]/90 p-5">
-                  <div className="flex flex-wrap items-center justify-between gap-2">
-                    <div className="flex items-center gap-2 text-xs font-bold tracking-wider text-[#E9D5FF] uppercase">
-                      <ShieldCheck className="h-4 w-4 text-[#A020F0]" aria-hidden="true" />
-                      <span>Verify WhatsApp Code</span>
-                    </div>
-                    {expiryCountdown > 0 && (
-                      <span className="inline-flex items-center gap-1.5 rounded-full border border-white/15 bg-white/[0.04] px-3 py-0.5 text-xs text-[#D4D4D8]">
-                        <Clock className="h-3.5 w-3.5 text-[#A020F0]" aria-hidden="true" />
-                        <span>Expires in {formatCountdown(expiryCountdown)}</span>
-                      </span>
-                    )}
-                  </div>
-
-                  <p className="text-xs text-[#D4D4D8]">
-                    Enter the 6-digit verification code sent to{' '}
-                    <span className="font-semibold text-white">{submitState.phone}</span>.
-                  </p>
-
-                  <div className="flex flex-col gap-2.5 sm:flex-row sm:items-center">
-                    <input
-                      id="contact-otp-input"
-                      type="text"
-                      inputMode="numeric"
-                      maxLength={6}
-                      value={otpInput}
-                      onChange={(e) => setOtpInput(e.target.value.replace(/\D/g, ''))}
-                      placeholder="Enter 6-digit code"
-                      aria-label="Enter 6-digit WhatsApp verification code"
-                      className="w-full rounded-xl border border-white/15 bg-[#0b0b10] px-4 py-2.5 text-sm tracking-[0.25em] text-white placeholder-[#A1A1AA]/50 placeholder:tracking-normal focus:border-[#A020F0] focus:outline-none sm:max-w-[200px]"
-                    />
-
-                    <button
-                      type="button"
-                      onClick={() => void handleVerifyOtp()}
-                      disabled={submitState.status === 'verifying'}
-                      className="inline-flex items-center justify-center gap-2 rounded-xl bg-gradient-to-r from-[#A020F0] to-[#7200FF] px-5 py-2.5 text-xs font-semibold text-white shadow-[0_0_20px_rgba(160,32,240,0.4)] disabled:opacity-60 sm:text-sm"
-                    >
-                      <span>
-                        {submitState.status === 'verifying' ? 'Verifying...' : 'Verify & Complete'}
-                      </span>
-                    </button>
-
-                    <button
-                      type="button"
-                      onClick={() => void initiateVerification()}
-                      disabled={resendCooldown > 0}
-                      className="inline-flex items-center justify-center gap-1.5 rounded-xl border border-white/15 px-3.5 py-2.5 text-xs font-medium text-[#A1A1AA] hover:text-white disabled:opacity-50"
-                    >
-                      <RefreshCw className="h-3.5 w-3.5" aria-hidden="true" />
-                      <span>
-                        {resendCooldown > 0 ? `Resend (${resendCooldown}s)` : 'Resend Code'}
-                      </span>
-                    </button>
-                  </div>
-
-                  {otpError && (
-                    <p role="alert" className="text-xs text-rose-400">
-                      {otpError}
-                    </p>
-                  )}
-                </div>
-              )}
-
-              {submitState.status === 'verified' && (
-                <div
-                  role="status"
-                  className="mt-5 flex items-start gap-3 rounded-2xl border border-emerald-500/40 bg-emerald-500/10 p-4 text-sm text-emerald-200"
-                >
-                  <CheckCircle2 className="mt-0.5 h-5 w-5 shrink-0 text-emerald-400" />
-                  <p>{submitState.message}</p>
-                </div>
-              )}
-
-              {submitState.status === 'unconfigured' && (
-                <div
-                  role="status"
-                  className="mt-5 flex items-start gap-3 rounded-2xl border border-amber-500/40 bg-amber-500/10 p-4 text-sm text-amber-200"
-                >
-                  <AlertCircle className="mt-0.5 h-5 w-5 shrink-0 text-amber-300" />
-                  <p>{submitState.message}</p>
-                </div>
-              )}
-
               {submitState.status === 'error' && (
                 <div
                   role="alert"
@@ -916,24 +783,30 @@ export function Contact({ preselectedService, preselectedNote }: ContactProps) {
                 </div>
               )}
 
+              {submitState.status === 'success' && (
+                <div
+                  role="status"
+                  className="mt-5 flex items-start gap-3 rounded-2xl border border-emerald-500/40 bg-emerald-500/10 p-4 text-sm text-emerald-200"
+                >
+                  <CheckCircle2 className="mt-0.5 h-5 w-5 shrink-0 text-emerald-400" />
+                  <p>{submitState.message}</p>
+                </div>
+              )}
+
               <div className="mt-6 flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
                 <p className="text-xs text-[#A1A1AA]">
-                  Automatic WhatsApp OTP verification — no manual approval delay.
+                  {session
+                    ? 'Google account verified — ready to submit.'
+                    : 'Sign in with Google above to enable submission.'}
                 </p>
                 <button
                   type="submit"
-                  disabled={
-                    submitState.status === 'submitting' ||
-                    submitState.status === 'otp_sent' ||
-                    submitState.status === 'verifying'
-                  }
-                  className="inline-flex items-center justify-center gap-2 rounded-full bg-gradient-to-r from-[#A020F0] to-[#7200FF] px-7 py-3.5 text-sm font-semibold text-white shadow-[0_0_28px_rgba(160,32,240,0.45)] transition-all hover:scale-[1.02] hover:shadow-[0_0_38px_rgba(160,32,240,0.75)] focus:outline-none focus-visible:ring-2 focus-visible:ring-[#A020F0] disabled:opacity-55"
+                  disabled={!session || submitState.status === 'submitting'}
+                  className="inline-flex items-center justify-center gap-2 rounded-full bg-gradient-to-r from-[#A020F0] to-[#7200FF] px-7 py-3.5 text-sm font-semibold text-white shadow-[0_0_28px_rgba(160,32,240,0.45)] transition-all hover:scale-[1.02] hover:shadow-[0_0_38px_rgba(160,32,240,0.75)] focus:outline-none focus-visible:ring-2 focus-visible:ring-[#A020F0] disabled:cursor-not-allowed disabled:opacity-45 disabled:hover:scale-100"
                 >
                   <Send className="h-4 w-4" aria-hidden="true" />
                   <span>
-                    {submitState.status === 'submitting'
-                      ? 'Sending WhatsApp Code...'
-                      : 'Submit & Verify WhatsApp'}
+                    {submitState.status === 'submitting' ? 'Submitting...' : 'Submit Project Brief'}
                   </span>
                 </button>
               </div>

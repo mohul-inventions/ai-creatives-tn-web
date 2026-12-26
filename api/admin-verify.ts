@@ -96,7 +96,7 @@ export default async function handler(req: VercelReq, res: VercelRes) {
       });
     }
 
-    const endpoint = `${supabaseUrl}/rest/v1/leads?select=id,name,business_name,email,mobile_number,verification_code,verification_status,verification_expires_at,verified_at,admin_notified_at,whatsapp_verified,lead_status,service_required,project_description,spam_risk,created_at&order=created_at.desc&limit=50`;
+    const endpoint = `${supabaseUrl}/rest/v1/leads?select=id,name,business_name,email,email_verified,mobile_number,whatsapp_optional,verification_code,verification_status,verification_expires_at,verified_at,admin_notified_at,whatsapp_verified,lead_status,service_required,project_description,spam_risk,created_at&order=created_at.desc&limit=50`;
     const dbRes = await fetch(endpoint, {
       headers: {
         apikey: serviceRoleKey,

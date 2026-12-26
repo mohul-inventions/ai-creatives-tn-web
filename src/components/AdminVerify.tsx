@@ -6,7 +6,9 @@ interface AdminLead {
   name: string;
   business_name: string;
   email: string;
+  email_verified?: boolean;
   mobile_number: string | null;
+  whatsapp_optional?: string | null;
   verification_code: string | null;
   verification_status: string;
   verified_at: string | null;
@@ -68,8 +70,9 @@ export function AdminVerify() {
   };
 
   const filteredLeads = leads.filter((lead) => {
-    if (filter === 'verified') return lead.whatsapp_verified;
-    if (filter === 'pending') return !lead.whatsapp_verified;
+    const isVerified = Boolean(lead.email_verified || lead.whatsapp_verified);
+    if (filter === 'verified') return isVerified;
+    if (filter === 'pending') return !isVerified;
     return true;
   });
 
@@ -163,7 +166,7 @@ export function AdminVerify() {
               >
                 <div className="flex flex-wrap items-center justify-between gap-2">
                   <div className="flex flex-wrap items-center gap-2">
-                    {lead.whatsapp_verified ? (
+                    {lead.email_verified || lead.whatsapp_verified ? (
                       <span className="inline-flex items-center gap-1.5 rounded-full border border-emerald-500/40 bg-emerald-500/15 px-3 py-0.5 text-xs font-semibold text-emerald-300">
                         <CheckCircle2 className="h-3.5 w-3.5" aria-hidden="true" />
                         <span>VERIFIED</span>
