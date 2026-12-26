@@ -14,7 +14,7 @@ interface VercelRes {
 
 function cleanEnv(value: string | undefined): string {
   if (!value) return '';
-  const trimmed = value.trim();
+  const trimmed = value.replace(/[\r\n]/g, '').trim();
   if (
     (trimmed.startsWith('"') && trimmed.endsWith('"')) ||
     (trimmed.startsWith("'") && trimmed.endsWith("'"))
@@ -208,11 +208,17 @@ export default async function handler(req: VercelReq, res: VercelRes) {
     res.setHeader('Allow', 'GET, POST');
     return res.status(405).json({ error: 'Method not allowed.' });
   } catch (err) {
+    const rawMsg = err instanceof Error ? err.message : 'Unknown error';
+    const causeCode =
+      err && typeof err === 'object' && 'cause' in err && err.cause && typeof err.cause === 'object'
+        ? (err.cause as { code?: string }).code
+        : undefined;
     console.error('[admin-verify] Unhandled server error:', {
-      message: err instanceof Error ? err.message : 'Unknown error',
+      message: rawMsg,
+      causeCode,
     });
     return res.status(500).json({
-      error: 'Internal server error while processing admin verification request.',
+      error: `Server error (${causeCode || rawMsg}). Check SUPABASE_URL and SUPABASE_SERVICE_ROLE_KEY in Vercel.`,
     });
   }
 }

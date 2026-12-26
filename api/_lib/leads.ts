@@ -202,7 +202,7 @@ export function checkDuplicateLead(data: VerifiedLeadInput): boolean {
 
 function cleanEnvValue(value: string | undefined): string {
   if (!value) return '';
-  const trimmed = value.trim();
+  const trimmed = value.replace(/[\r\n]/g, '').trim();
   if (
     (trimmed.startsWith('"') && trimmed.endsWith('"')) ||
     (trimmed.startsWith("'") && trimmed.endsWith("'"))
