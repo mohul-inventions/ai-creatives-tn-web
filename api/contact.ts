@@ -175,40 +175,51 @@ export default async function handler(req: VercelReq, res: VercelRes) {
       cleanEnv(process.env.VITE_WEB3FORMS_ACCESS_KEY) ||
       'd3b27e47-66e0-4842-9ba0-ab53d6dad2ac';
 
-    const w3Res = await fetch('https://api.web3forms.com/submit', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json', Accept: 'application/json' },
-      body: JSON.stringify({
-        access_key: web3formsKey,
-        subject: `[Google Verified] ${validated.data.service} — ${validated.data.businessName}`,
-        from_name: 'AI CREATIVES TN Website',
-        verification_status: 'GOOGLE ACCOUNT VERIFIED',
-        verified_at: verifiedAtIso,
-        name: validated.data.name,
-        business_name: validated.data.businessName,
-        email: verifiedEmail,
-        service: validated.data.service,
-        website_or_instagram: validated.data.websiteOrInstagram || 'Not provided',
-        whatsapp_optional: optionalPhone || 'Not provided',
-        spam_risk: `${spamAssessment.riskLevel} (score ${spamAssessment.spamScore})`,
-        message: validated.data.description,
-        botcheck: '',
-      }),
-    });
-
-    const w3Data = (await w3Res.json().catch(() => null)) as
-      | { success?: boolean; message?: string }
-      | null;
-
-    if (!w3Res.ok || (w3Data && w3Data.success === false)) {
-      return res.status(502).json({
-        error: w3Data?.message || 'Verified, but delivery to agency inbox failed.',
+    let deliveredOnServer = false;
+    try {
+      const w3Res = await fetch('https://api.web3forms.com/submit', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', Accept: 'application/json' },
+        body: JSON.stringify({
+          access_key: web3formsKey,
+          subject: `[Google Verified] ${validated.data.service} — ${validated.data.businessName}`,
+          from_name: 'AI CREATIVES TN Website',
+          verification_status: 'GOOGLE ACCOUNT VERIFIED',
+          verified_at: verifiedAtIso,
+          name: validated.data.name,
+          business_name: validated.data.businessName,
+          email: verifiedEmail,
+          service: validated.data.service,
+          website_or_instagram: validated.data.websiteOrInstagram || 'Not provided',
+          whatsapp_optional: optionalPhone || 'Not provided',
+          spam_risk: `${spamAssessment.riskLevel} (score ${spamAssessment.spamScore})`,
+          message: validated.data.description,
+          botcheck: '',
+        }),
       });
+
+      const w3Data = (await w3Res.json().catch(() => null)) as
+        | { success?: boolean; message?: string }
+        | null;
+
+      if (w3Res.ok && w3Data?.success === true) {
+        deliveredOnServer = true;
+      } else {
+        console.warn('[contact] Server-side Web3Forms blocked/failed; falling back to client relay.', {
+          status: w3Res.status,
+        });
+      }
+    } catch {
+      console.warn('[contact] Server-side Web3Forms request error; falling back to client relay.');
     }
 
     return res.status(200).json({
-      status: 'delivered',
+      status: deliveredOnServer ? 'delivered' : 'verified_for_client_delivery',
+      deliveredOnServer,
       leadStored: dbResult.stored,
+      verifiedEmail,
+      verifiedAt: verifiedAtIso,
+      spamRisk: `${spamAssessment.riskLevel} (score ${spamAssessment.spamScore})`,
       message:
         'Thank you! Your Google-verified project brief has been delivered to AI CREATIVES TN.',
     });

@@ -346,7 +346,15 @@ export function Contact({ preselectedService, preselectedNote }: ContactProps) {
       });
 
       const apiData = (await apiRes.json().catch(() => null)) as
-        | { status?: string; message?: string; error?: string }
+        | {
+            status?: string;
+            deliveredOnServer?: boolean;
+            verifiedEmail?: string;
+            verifiedAt?: string;
+            spamRisk?: string;
+            message?: string;
+            error?: string;
+          }
         | null;
 
       if (!apiRes.ok) {
@@ -355,6 +363,44 @@ export function Contact({ preselectedService, preselectedNote }: ContactProps) {
           message: apiData?.error || 'Could not submit your project brief. Please try again.',
         });
         return;
+      }
+
+      // If Web3Forms blocked Vercel's server IP, deliver directly from the browser after server JWT verification
+      if (!apiData?.deliveredOnServer) {
+        const w3Res = await fetch(siteConfig.contact.formEndpoint, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json', Accept: 'application/json' },
+          body: JSON.stringify({
+            access_key: siteConfig.contact.web3formsAccessKey,
+            subject: `[Google Verified] ${cleanPayload.service} — ${cleanPayload.businessName}`,
+            from_name: 'AI CREATIVES TN Website',
+            verification_status: 'GOOGLE ACCOUNT VERIFIED',
+            verified_at: apiData?.verifiedAt || new Date().toISOString(),
+            name: cleanPayload.name,
+            business_name: cleanPayload.businessName,
+            email: apiData?.verifiedEmail || session.user.email || '',
+            service: cleanPayload.service,
+            website_or_instagram: cleanPayload.websiteOrInstagram || 'Not provided',
+            whatsapp_optional: cleanPayload.whatsappOptional || 'Not provided',
+            spam_risk: apiData?.spamRisk || 'low',
+            message: cleanPayload.description,
+            botcheck: '',
+          }),
+        });
+
+        const w3Data = (await w3Res.json().catch(() => null)) as
+          | { success?: boolean; message?: string }
+          | null;
+
+        if (!w3Res.ok || (w3Data && w3Data.success === false)) {
+          setSubmitState({
+            status: 'error',
+            message:
+              w3Data?.message ||
+              'Google verification succeeded, but Web3Forms could not deliver the message right now.',
+          });
+          return;
+        }
       }
 
       lastSubmitAtRef.current = Date.now();
